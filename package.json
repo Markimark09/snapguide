@@ -1,6 +1,6 @@
 {
   "name": "snapguide",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "SnapGuide screenshot and step-by-step guide app",
   "author": "SnapGuide",
   "main": "main.js",
@@ -11,11 +11,11 @@
     "build:all": "electron-builder --win --linux"
   },
   "dependencies": {
-    "uiohook-napi": "^1.5.4"
+    "uiohook-napi": "1.5.5"
   },
   "devDependencies": {
-    "electron": "^31.0.0",
-    "electron-builder": "^24.13.3"
+    "electron": "31.7.7",
+    "electron-builder": "24.13.3"
   },
   "build": {
     "appId": "com.snapguide.app",
@@ -36,29 +36,26 @@
     ],
     "win": {
       "target": ["nsis"],
-      "sign": null,
-      "signAndEditExecutable": false
+      "icon": "assets/icon.png",
+      "signAndEditExecutable": false,
+      "sign": null
     },
     "nsis": {
       "oneClick": false,
+      "perMachine": false,
       "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false,
+      "allowElevation": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "SnapGuide",
       "runAfterFinish": true
     },
     "linux": {
-      "target": [
-        "AppImage",
-        "deb"
-      ],
+      "target": ["AppImage", "deb"],
       "icon": "assets/icon.png",
       "category": "Utility",
       "maintainer": "SnapGuide maintainers"
     }
-  },
-  "allowScripts": {
-    "electron@31.7.7": true,
-    "uiohook-napi@1.5.5": true
   }
 }

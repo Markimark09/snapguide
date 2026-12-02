@@ -3,7 +3,7 @@ const sel = document.getElementById('sel');
 const info = document.getElementById('info');
 const dim = document.getElementById('dim');
 
-let full = null;      // Original-Screenshot als Image
+let full = null;      // Original-Screenshot als Image in Bildpixeln
 let scaleX = 1, scaleY = 1;
 let start = null, rect = null, dragging = false;
 
@@ -12,6 +12,7 @@ window.api.onOverlayInit(({ dataUrl }) => {
     const img = new Image();
     img.onload = () => {
         full = img;
+        // Umrechnung von CSS-Pixeln des Overlays in Bildpixel des Monitors
         scaleX = img.naturalWidth / window.innerWidth;
         scaleY = img.naturalHeight / window.innerHeight;
     };
@@ -25,7 +26,6 @@ function updateSel() {
     sel.style.top = rect.y + 'px';
     sel.style.width = rect.w + 'px';
     sel.style.height = rect.h + 'px';
-    // Ausgewählter Bereich "hell" darstellen
     sel.style.backgroundImage = `url(${bg.src})`;
     sel.style.backgroundSize = `${window.innerWidth}px ${window.innerHeight}px`;
     sel.style.backgroundPosition = `${-rect.x - 2}px ${-rect.y - 2}px`;
@@ -52,11 +52,13 @@ window.addEventListener('mousemove', (e) => {
     updateSel();
 });
 
-window.addEventListener('mouseup', (e) => {
+window.addEventListener('mouseup', () => {
     if (!dragging) return;
     dragging = false;
     if (!rect || rect.w < 4 || rect.h < 4) {
-        rect = null; sel.style.display = 'none'; info.style.display = 'none';
+        rect = null;
+        sel.style.display = 'none';
+        info.style.display = 'none';
         return;
     }
     finish(rect);
@@ -67,7 +69,8 @@ function finish(r) {
     const sx = Math.round(r.x * scaleX), sy = Math.round(r.y * scaleY);
     const sw = Math.max(1, Math.round(r.w * scaleX)), sh = Math.max(1, Math.round(r.h * scaleY));
     const c = document.createElement('canvas');
-    c.width = sw; c.height = sh;
+    c.width = sw;
+    c.height = sh;
     c.getContext('2d').drawImage(full, sx, sy, sw, sh, 0, 0, sw, sh);
     window.api.overlayDone({ dataUrl: c.toDataURL('image/png') });
 }

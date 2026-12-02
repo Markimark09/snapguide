@@ -181,6 +181,8 @@ function getTargetDisplay() {
   return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
 }
 
+// Nimmt genau den Monitor auf, auf dem der Cursor steht. Kein stiller Fallback
+// auf den ersten Monitor mehr: wenn die Quelle nicht passt, gibt es einen Fehler.
 async function captureDisplay(display) {
   const scale = display.scaleFactor || 1;
   const size = {
@@ -192,9 +194,12 @@ async function captureDisplay(display) {
     thumbnailSize: size,
     fetchWindowIcons: false
   });
-  const source = sources.find((item) => String(item.display_id) === String(display.id)) || sources[0];
-  if (!source || !source.thumbnail || source.thumbnail.isEmpty()) {
-    throw new Error('No screenshot source was available for the selected display.');
+  const source = sources.find((item) => String(item.display_id) === String(display.id));
+  if (!source) {
+    throw new Error(`Monitor ${display.id} konnte nicht aufgenommen werden.`);
+  }
+  if (!source.thumbnail || source.thumbnail.isEmpty()) {
+    throw new Error('Der Screenshot des Monitors ist leer.');
   }
   return source.thumbnail.toDataURL();
 }
@@ -412,6 +417,15 @@ function toggleRecording() {
   return recorder.active ? stopRecording(false) : startRecording();
 }
 
+// Monitor während der Aufnahme abgesteckt: Aufnahme sauber beenden, Schritte sichern.
+function handleDisplayRemoved() {
+  if (recorder.active) {
+    stopRecording(false);
+  } else {
+    updateTray();
+  }
+}
+
 function imageBuffer(dataUrl) {
   const match = /^data:image\/(png|jpeg|jpg);base64,([\s\S]+)$/i.exec(String(dataUrl || ''));
   if (!match) throw new Error('Expected a base64 PNG or JPEG data URL.');
@@ -577,6 +591,9 @@ function setupApplication() {
     initializeAutostart();
     createTray();
     registerShortcuts();
+    screen.on('display-added', () => updateTray());
+    screen.on('display-metrics-changed', () => updateTray());
+    screen.on('display-removed', () => handleDisplayRemoved());
     if (!isHiddenStart) showHome();
     app.on('activate', () => { if (!isHiddenStart) showHome(); });
   }).catch((error) => console.warn('SnapGuide: app startup failed:', error.message));
