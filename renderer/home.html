@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+    <title>SnapGuide</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="home">
+    <h1>Snap<span>Guide</span></h1>
+    <div class="sub">Screenshots. Anleitungen. Einfach. Schnell.</div>
+
+    <div class="cards">
+        <div class="card" id="c-region">
+            <div class="ico">✂️</div>
+            <h3>Bereich aufnehmen</h3>
+            <kbd id="k-region">Strg+Umschalt+S</kbd>
+            <p>Bereich mit der Maus aufziehen</p>
+        </div>
+        <div class="card" id="c-full">
+            <div class="ico">🖥️</div>
+            <h3>Vollbild</h3>
+            <kbd id="k-full">Strg+Umschalt+F</kbd>
+            <p>Gesamten Bildschirm aufnehmen</p>
+        </div>
+        <div class="card" id="c-record">
+            <div class="ico">🎬</div>
+            <h3>Anleitung aufzeichnen</h3>
+            <kbd id="k-record">Strg+Umschalt+R</kbd>
+            <p>Jeder Klick wird dokumentiert</p>
+        </div>
+    </div>
+
+    <div class="hint">
+        SnapGuide läuft im Hintergrund (Tray-Symbol). Alle Shortcuts funktionieren global –
+        auch wenn dieses Fenster geschlossen ist. Zum Beenden: Rechtsklick auf das Tray-Symbol → Beenden.
+    </div>
+</div>
+<script src="home.js"></script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+    <title>SnapGuide – Anleitung</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="guide-layout">
+    <div class="steps-col" id="thumbs"></div>
+    <div class="guide-main">
+        <div class="guide-head">
+            <input type="text" id="title" placeholder="Titel der Anleitung" value="Meine Anleitung">
+            <button id="addText">➕ Text-Schritt</button>
+            <button id="expHtml" class="primary">🌐 HTML exportieren</button>
+            <button id="expMd">📝 Markdown exportieren</button>
+        </div>
+        <div class="guide-body" id="body"></div>
+    </div>
+</div>
+
+<!-- Modal: Bild bearbeiten -->
+<div id="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:100">
+    <div class="app" style="height:100%">
+        <div class="toolbar" id="toolbar">
+            <button data-tool="select">🖱️</button>
+            <button data-tool="arrow">↗️</button>
+            <button data-tool="line">╱</button>
+            <button data-tool="rect">▭</button>
+            <button data-tool="ellipse">◯</button>
+            <button data-tool="pen">✏️</button>
+            <button data-tool="text">🔤</button>
+            <button data-tool="number">①</button>
+            <button data-tool="emoji">😀</button>
+            <button data-tool="blur">🌫️</button>
+            <button data-tool="pixel">▦</button>
+            <button data-tool="crop">✂️</button>
+            <div class="sep"></div>
+            <label>Farbe <input type="color" id="color" value="#ef4444"></label>
+            <label>Stärke <input type="range" id="stroke" min="1" max="24" value="5"></label>
+            <label>Größe <input type="range" id="size" min="12" max="160" value="36"></label>
+            <div class="sep"></div>
+            <button id="undo">↶</button><button id="redo">↷</button><button id="del" class="danger">🗑️</button>
+            <div class="sep"></div>
+            <button id="mCancel">Abbrechen</button>
+            <button id="mOk" class="primary">✔ Übernehmen</button>
+        </div>
+        <div class="workspace">
+            <div class="canvas-wrap" id="wrap"><div class="canvas-holder" id="holder"><canvas id="mcv"></canvas></div></div>
+            <div class="side">
+                <h4>Emojis</h4><div class="emoji-grid" id="emojis"></div>
+                <h4>Weichzeichner</h4><div class="row"><label>Intensität</label><input type="range" id="blurAmt" min="2" max="40" value="14"></div>
+                <h4>Verpixeln</h4><div class="row"><label>Blockgröße</label><input type="range" id="pixAmt" min="4" max="40" value="12"></div>
+            </div>
+        </div>
+        <div class="statusbar"><span id="mstatus"></span><span></span></div>
+    </div>
+</div>
+
+<script src="editor.js"></script>
+<script src="guide.js"></script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+    <title>SnapGuide – Editor</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+    <div class="toolbar" id="toolbar">
+        <button data-tool="select" title="Auswählen/Verschieben (V)">🖱️</button>
+        <button data-tool="arrow" title="Pfeil (A)">↗️</button>
+        <button data-tool="line" title="Linie (L)">╱</button>
+        <button data-tool="rect" title="Rechteck (R)">▭</button>
+        <button data-tool="ellipse" title="Ellipse (E)">◯</button>
+        <button data-tool="pen" title="Freihand (P)">✏️</button>
+        <button data-tool="text" title="Text (T)">🔤</button>
+        <button data-tool="number" title="Nummer (N)">①</button>
+        <button data-tool="emoji" title="Emoji (J)">😀</button>
+        <button data-tool="blur" title="Weichzeichnen (B)">🌫️</button>
+        <button data-tool="pixel" title="Verpixeln (X)">▦</button>
+        <button data-tool="crop" title="Zuschneiden (C)">✂️</button>
+        <div class="sep"></div>
+        <label>Farbe <input type="color" id="color" value="#ef4444"></label>
+        <label>Stärke <input type="range" id="stroke" min="1" max="24" value="5"></label>
+        <label>Größe <input type="range" id="size" min="12" max="160" value="36"></label>
+        <div class="sep"></div>
+        <button id="undo" title="Rückgängig (Strg+Z)">↶</button>
+        <button id="redo" title="Wiederholen (Strg+Y)">↷</button>
+        <button id="del" title="Löschen (Entf)" class="danger">🗑️</button>
+        <div class="sep"></div>
+        <button id="copy">📋 Kopieren</button>
+        <button id="save" class="primary">💾 Speichern</button>
+    </div>
+
+    <div class="workspace">
+        <div class="canvas-wrap" id="wrap">
+            <div class="canvas-holder" id="holder">
+                <canvas id="cv"></canvas>
+            </div>
+        </div>
+        <div class="side">
+            <h4>Emojis</h4>
+            <div class="emoji-grid" id="emojis"></div>
+            <h4>Weichzeichner</h4>
+            <div class="row"><label>Intensität</label><input type="range" id="blurAmt" min="2" max="40" value="14"></div>
+            <h4>Verpixeln</h4>
+            <div class="row"><label>Blockgröße</label><input type="range" id="pixAmt" min="4" max="40" value="12"></div>
+            <h4>Tipps</h4>
+            <div style="color:var(--muted);font-size:12px;line-height:1.6">
+                • Objekt anklicken zum Auswählen<br>
+                • Mit <b>Entf</b> löschen<br>
+                • Nummern erhöhen sich automatisch<br>
+                • Strg+C kopiert das Bild<br>
+                • Strg+S speichert
+            </div>
+        </div>
+    </div>
+    <div class="statusbar"><span id="status">Bereit</span><span id="dims"></span></div>
+</div>
+<script src="editor.js"></script>
+</body>
+</html>
