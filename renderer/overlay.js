@@ -1,18 +1,22 @@
+'use strict';
+
 const bg = document.getElementById('bg');
 const sel = document.getElementById('sel');
 const info = document.getElementById('info');
 const dim = document.getElementById('dim');
+const help = document.getElementById('help');
 
-let full = null;      // Original-Screenshot als Image in Bildpixeln
+let full = null;          // Original-Screenshot dieses Monitors
 let scaleX = 1, scaleY = 1;
 let start = null, rect = null, dragging = false;
+let busy = false;
 
 window.api.onOverlayInit(({ dataUrl }) => {
+    if (!dataUrl) return;
     bg.src = dataUrl;
     const img = new Image();
     img.onload = () => {
         full = img;
-        // Umrechnung von CSS-Pixeln des Overlays in Bildpixel des Monitors
         scaleX = img.naturalWidth / window.innerWidth;
         scaleY = img.naturalHeight / window.innerHeight;
     };
@@ -37,11 +41,11 @@ function updateSel() {
 }
 
 window.addEventListener('mousedown', (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || busy) return;
     dragging = true;
     start = { x: e.clientX, y: e.clientY };
     rect = { x: start.x, y: start.y, w: 0, h: 0 };
-    document.getElementById('help').style.display = 'none';
+    if (help) help.style.display = 'none';
 });
 
 window.addEventListener('mousemove', (e) => {
@@ -65,7 +69,8 @@ window.addEventListener('mouseup', () => {
 });
 
 function finish(r) {
-    if (!full) return;
+    if (!full || busy) return;
+    busy = true;
     const sx = Math.round(r.x * scaleX), sy = Math.round(r.y * scaleY);
     const sw = Math.max(1, Math.round(r.w * scaleX)), sh = Math.max(1, Math.round(r.h * scaleY));
     const c = document.createElement('canvas');
@@ -75,13 +80,13 @@ function finish(r) {
     window.api.overlayDone({ dataUrl: c.toDataURL('image/png') });
 }
 
-function cancel() { window.api.overlayDone(null); }
+function cancel() {
+    if (busy) return;
+    busy = true;
+    window.api.overlayDone(null);
+}
 
 window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') cancel();
-    if (e.key === 'Enter' && full) {
-        window.api.overlayDone({ dataUrl: full.src });
-    }
 });
-window.addEventListener('dblclick', () => { if (full) window.api.overlayDone({ dataUrl: full.src }); });
 window.addEventListener('contextmenu', (e) => { e.preventDefault(); cancel(); });

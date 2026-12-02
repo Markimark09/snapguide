@@ -20,7 +20,7 @@ const fs = require('fs');
 const Recorder = require('./recorder');
 
 let homeWin = null;
-let overlayWin = null;
+const overlayWins = new Set();      // ein Overlay pro Monitor
 let recBarWin = null;
 let tray = null;
 let isQuitting = false;
@@ -181,8 +181,8 @@ function getTargetDisplay() {
   return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
 }
 
-// Nimmt genau den Monitor auf, auf dem der Cursor steht. Kein stiller Fallback
-// auf den ersten Monitor mehr: wenn die Quelle nicht passt, gibt es einen Fehler.
+// Nimmt genau den übergebenen Monitor auf. Kein stiller Fallback auf einen
+// anderen Monitor: wenn die Quelle nicht passt, gibt es einen Fehler.
 async function captureDisplay(display) {
   const scale = display.scaleFactor || 1;
   const size = {
@@ -238,43 +238,57 @@ function notify(title, body) {
   }
 }
 
+function closeAllOverlays() {
+  for (const win of [...overlayWins]) {
+    try {
+      if (!win.isDestroyed()) win.close();
+    } catch (_) {}
+  }
+  overlayWins.clear();
+}
+
+// Öffnet auf JEDEM Monitor ein Overlay mit dem jeweiligen Screenshot.
 async function startRegionCapture() {
-  if (overlayWin && !overlayWin.isDestroyed()) return;
+  if (overlayWins.size > 0) return;
   let hidden = [];
   try {
-    const display = getTargetDisplay();
     hidden = await hideAllWindows();
-    const dataUrl = await captureDisplay(display);
-    const bounds = display.bounds;
-    overlayWin = createWindow('overlay.html', {
-      x: bounds.x,
-      y: bounds.y,
-      width: bounds.width,
-      height: bounds.height,
-      frame: false,
-      transparent: true,
-      resizable: false,
-      movable: false,
-      alwaysOnTop: true,
-      fullscreen: true,
-      fullscreenable: false,
-      skipTaskbar: true,
-      focusable: true
+    const displays = screen.getAllDisplays();
+    const captures = await Promise.all(displays.map((d) => captureDisplay(d)));
+
+    displays.forEach((display, i) => {
+      const bounds = display.bounds;
+      const win = createWindow('overlay.html', {
+        x: bounds.x,
+        y: bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+        frame: false,
+        transparent: true,
+        resizable: false,
+        movable: false,
+        alwaysOnTop: true,
+        fullscreen: false,
+        fullscreenable: false,
+        skipTaskbar: true,
+        focusable: true
+      });
+      win._hiddenWins = hidden;
+      win.setAlwaysOnTop(true, 'screen-saver');
+      win.setBounds(bounds);
+      win.once('ready-to-show', () => {
+        if (!win.isDestroyed()) {
+          win.show();
+          win.focus();
+          win.webContents.send('overlay:init', { dataUrl: captures[i], scale: display.scaleFactor || 1 });
+        }
+      });
+      win.on('closed', () => { overlayWins.delete(win); });
+      overlayWins.add(win);
     });
-    overlayWin._hiddenWins = hidden;
-    overlayWin.setAlwaysOnTop(true, 'screen-saver');
-    overlayWin.once('ready-to-show', () => {
-      if (overlayWin && !overlayWin.isDestroyed()) {
-        overlayWin.show();
-        overlayWin.focus();
-        overlayWin.webContents.send('overlay:init', { dataUrl, scale: display.scaleFactor || 1 });
-      }
-    });
-    overlayWin.on('closed', () => { overlayWin = null; });
   } catch (error) {
     console.warn('SnapGuide: region capture failed:', error.message);
-    if (overlayWin && !overlayWin.isDestroyed()) overlayWin.close();
-    overlayWin = null;
+    closeAllOverlays();
     restoreWindows(hidden);
     notify('SnapGuide', `Screenshot failed: ${error.message}`);
   }
@@ -433,13 +447,17 @@ function imageBuffer(dataUrl) {
 }
 
 function registerIpcHandlers() {
-  ipcMain.on('overlay:done', (_event, payload = {}) => {
-    const win = overlayWin;
-    const hidden = (win && win._hiddenWins) || [];
-    if (win && !win.isDestroyed()) win.close();
-    overlayWin = null;
-    if (payload && payload.dataUrl) openEditor(payload.dataUrl, payload.options || {});
-    restoreWindows(hidden.filter((item) => item !== homeWin && !editorWins.has(item) && !guideWins.has(item)));
+  // Erstes Overlay, das einen Ausschnitt liefert, gewinnt; alle anderen schließen.
+  ipcMain.on('overlay:done', (event, payload = {}) => {
+    const senderWin = BrowserWindow.fromWebContents(event.sender);
+    const hidden = (senderWin && senderWin._hiddenWins) || [];
+    closeAllOverlays();
+    if (payload && payload.dataUrl) {
+      openEditor(payload.dataUrl, payload.options || {});
+      restoreWindows(hidden.filter((item) => item !== homeWin && !editorWins.has(item) && !guideWins.has(item)));
+    } else {
+      restoreWindows(hidden.filter((item) => item !== homeWin && !editorWins.has(item) && !guideWins.has(item)));
+    }
   });
 
   ipcMain.handle('editor:open', (_event, arg, maybeOpts) => {
