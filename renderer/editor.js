@@ -202,27 +202,26 @@ class ImageEditor {
 
     // ---------- Crop ----------
     _applyCrop(d) {
-        this._flatten();
-        const x = Math.round(Math.min(d.x1, d.x2)), y = Math.round(Math.min(d.y1, d.y2));
-        const w = Math.round(Math.abs(d.x2 - d.x1)), h = Math.round(Math.abs(d.y2 - d.y1));
-        const c = document.createElement('canvas'); c.width = w; c.height = h;
-        c.getContext('2d').drawImage(this.base, x, y, w, h, 0, 0, w, h);
+        const x = Math.max(0, Math.round(Math.min(d.x1, d.x2)));
+        const y = Math.max(0, Math.round(Math.min(d.y1, d.y2)));
+        const w = Math.min(this.cv.width - x, Math.round(Math.abs(d.x2 - d.x1)));
+        const h = Math.min(this.cv.height - y, Math.round(Math.abs(d.y2 - d.y1)));
+        if (w < 2 || h < 2) return;
+        // Bild samt Objekten in ein Canvas brennen, dann den Ausschnitt kopieren
+        const full = document.createElement('canvas');
+        full.width = this.cv.width; full.height = this.cv.height;
+        this._renderTo(full.getContext('2d'), false);
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(full, x, y, w, h, 0, 0, w, h);
         const img = new Image();
         img.onload = () => {
+            this._snapshot();
             this.base = img; this.objects = []; this.selected = null;
             this.cv.width = w; this.cv.height = h;
             this._fitDisplay(); this.render(); this.onChange();
         };
         img.src = c.toDataURL('image/png');
-    }
-    // Alle Objekte ins Basisbild einbrennen (für Crop)
-    _flatten() {
-        const c = document.createElement('canvas');
-        c.width = this.cv.width; c.height = this.cv.height;
-        this._renderTo(c.getContext('2d'), false);
-        const img = new Image(); img.src = c.toDataURL('image/png');
-        // synchron nutzbar, da dataURL sofort dekodierbar ist
-        this.base = img;
     }
 
     // ---------- Hit-Test ----------
@@ -452,12 +451,17 @@ if (document.getElementById('cv') && document.getElementById('toolbar')) {
     document.getElementById('redo').onclick = () => ed.redo();
     document.getElementById('del').onclick = () => ed.deleteSelected();
     document.getElementById('copy').onclick = async () => {
-        await window.api.copyImage(ed.toDataURL());
-        document.getElementById('status').textContent = '✅ In Zwischenablage kopiert';
+        const status = document.getElementById('status');
+        const r = await window.api.copyImage(ed.toDataURL());
+        status.textContent = (r && r.success) ? '✅ In Zwischenablage kopiert'
+            : '❌ Kopieren fehlgeschlagen' + (r && r.error ? ': ' + r.error : '');
     };
     document.getElementById('save').onclick = async () => {
+        const status = document.getElementById('status');
         const r = await window.api.saveImage(ed.toDataURL(), `screenshot-${Date.now()}.png`);
-        if (r.ok) document.getElementById('status').textContent = '✅ Gespeichert: ' + r.path;
+        if (!r || r.canceled) return;
+        status.textContent = r.error ? '❌ Speichern fehlgeschlagen: ' + r.error
+            : '✅ Gespeichert: ' + r.filePath;
     };
 
     // Tastatur
