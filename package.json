@@ -1,6 +1,6 @@
 {
   "name": "snapguide",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "SnapGuide screenshot and step-by-step guide app",
   "author": "SnapGuide",
   "main": "main.js",
@@ -11,7 +11,8 @@
     "build:all": "electron-builder --win --linux"
   },
   "dependencies": {
-    "uiohook-napi": "^1.5.4"
+    "uiohook-napi": "^1.5.4",
+    "electron-updater": "^6.0.0"
   },
   "devDependencies": {
     "electron": "^31.0.0",
@@ -28,6 +29,8 @@
     ],
     "files": [
       "main.js",
+      "updater.js",
+      "shortcut-utils.js",
       "preload.js",
       "recbar-preload.js",
       "recorder.js",
@@ -35,7 +38,9 @@
       "assets/**/*"
     ],
     "win": {
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "sign": null,
       "signAndEditExecutable": false
     },
@@ -49,13 +54,19 @@
     },
     "linux": {
       "target": [
-        "AppImage",
-        "deb"
+        "AppImage"
       ],
       "icon": "assets/icon.png",
       "category": "Utility",
       "maintainer": "SnapGuide maintainers"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Markimark09",
+        "repo": "SnapGuide"
+      }
+    ]
   },
   "allowScripts": {
     "electron@31.7.7": true,

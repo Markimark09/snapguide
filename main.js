@@ -18,6 +18,8 @@ const {
 const path = require('path');
 const fs = require('fs');
 const { execFileSync } = require('child_process');
+const { createUpdater } = require('./updater');
+const { DEFAULT_SHORTCUTS, validateShortcuts } = require('./shortcut-utils');
 const Recorder = require('./recorder');
 
 let homeWin = null;
@@ -35,20 +37,16 @@ const recorder = new Recorder();
 const isHiddenStart = process.argv.includes('--hidden');
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
 
-const shortcuts = {
-  region: 'CommandOrControl+Shift+S',
-  full: 'CommandOrControl+Shift+F',
-  record: 'CommandOrControl+Shift+R',
-  timer3: 'CommandOrControl+Shift+T'
-};
+const shortcuts = { ...DEFAULT_SHORTCUTS };
+let updater = null;
+const APP_VERSION = app.getVersion();
 
 function loadSettings() {
   try {
     const value = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
-    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-  } catch (_) {
-    return {};
-  }
+    const settings = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    return { autoCheckUpdates: true, timerDuration: 3, imageFormat: 'png', saveFolder: '', ...settings, shortcuts: { ...DEFAULT_SHORTCUTS, ...(settings.shortcuts || {}) } };
+  } catch (_) { return { shortcuts: { ...DEFAULT_SHORTCUTS } }; }
 }
 
 function saveSettings(settings) {
@@ -128,6 +126,20 @@ function initializeAutostart() {
   } else if (typeof settings.autostart === 'boolean' && settings.autostart !== getAutostart()) {
     setAutostart(settings.autostart);
   }
+}
+
+function applySavedShortcuts() {
+  const saved = loadSettings().shortcuts || {};
+  for (const key of Object.keys(DEFAULT_SHORTCUTS)) shortcuts[key] = saved[key] || DEFAULT_SHORTCUTS[key];
+}
+
+function openSettings() {
+  const existing = [...BrowserWindow.getAllWindows()].find((win) => !win.isDestroyed() && win._snapguideSettings);
+  if (existing) { existing.show(); existing.focus(); return existing; }
+  const win = createWindow('settings.html', { width: 620, height: 780, resizable: true });
+  win._snapguideSettings = true;
+  win.on('closed', () => { win._snapguideSettings = false; });
+  return win;
 }
 
 function iconPath() {
@@ -299,10 +311,13 @@ async function handleCapture(dataUrl, options = {}) {
   const settings = loadSettings();
   if (settings.quickSave) {
     try {
-      const buffer = nativeImage.createFromDataURL(dataUrl).toPNG();
-      const folder = path.join(app.getPath('pictures'), 'SnapGuide');
+      const settings = loadSettings();
+      const image = nativeImage.createFromDataURL(dataUrl);
+      const format = settings.imageFormat === 'jpg' ? 'jpg' : 'png';
+      const buffer = format === 'jpg' ? image.toJPEG(90) : image.toPNG();
+      const folder = settings.saveFolder || path.join(app.getPath('pictures'), 'SnapGuide');
       fs.mkdirSync(folder, { recursive: true });
-      const file = path.join(folder, `screenshot-${new Date().toISOString().replace(/[:.]/g, '-')}.png`);
+      const file = path.join(folder, `screenshot-${new Date().toISOString().replace(/[:.]/g, '-')}.${format}`);
       fs.writeFileSync(file, buffer);
     } catch (error) {
       console.warn('SnapGuide: quick save failed:', error.message);
@@ -587,19 +602,47 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('app:getShortcuts', () => shortcuts);
+  ipcMain.handle('app:getSettings', () => ({ ...loadSettings(), autostart: getAutostart(), version: APP_VERSION, packaged: app.isPackaged }));
+  ipcMain.handle('app:saveSettings', (_event, incoming) => {
+    try {
+      if (!incoming || typeof incoming !== 'object') return { ok: false, error: 'Ungültige Einstellungen.' };
+      const checked = validateShortcuts(incoming.shortcuts || {});
+      if (!checked.valid) return { ok: false, error: checked.error };
+      if (![3, 5, 10].includes(Number(incoming.timerDuration))) return { ok: false, error: 'Timer-Dauer muss 3, 5 oder 10 Sekunden betragen.' };
+      if (!['png', 'jpg'].includes(incoming.imageFormat)) return { ok: false, error: 'Bildformat muss PNG oder JPG sein.' };
+      const settings = { ...loadSettings(), shortcuts: checked.shortcuts, timerDuration: Number(incoming.timerDuration), imageFormat: incoming.imageFormat, saveFolder: typeof incoming.saveFolder === 'string' ? incoming.saveFolder : '', quickSave: Boolean(incoming.quickSave), autoCheckUpdates: Boolean(incoming.autoCheckUpdates) };
+      const autostart = setAutostart(Boolean(incoming.autostart));
+      settings.autostart = Boolean(incoming.autostart);
+      const previousShortcuts = { ...shortcuts };
+      Object.assign(shortcuts, checked.shortcuts);
+      const registrationErrors = registerShortcuts();
+      if (registrationErrors.length) { Object.assign(shortcuts, previousShortcuts); registerShortcuts(); return { ok: false, error: registrationErrors.join('\n') }; }
+      if (!saveSettings(settings)) { Object.assign(shortcuts, previousShortcuts); registerShortcuts(); return { ok: false, error: 'Einstellungen konnten nicht gespeichert werden.' }; }
+      updateTray();
+      return registrationErrors.length ? { ok: false, warning: registrationErrors.join('\n'), autostart } : { ok: true, autostart };
+    } catch (error) { return { ok: false, error: error.message || 'Einstellungen konnten nicht gespeichert werden.' }; }
+  });
+  ipcMain.handle('settings:chooseFolder', async () => {
+    try { const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] }); return result.canceled ? null : (result.filePaths[0] || null); }
+    catch (error) { return { error: error.message }; }
+  });
   ipcMain.handle('app:getAutostart', () => getAutostart());
   ipcMain.handle('app:setAutostart', (_event, enabled) => setAutostart(enabled));
+  ipcMain.on('settings:open', () => openSettings());
+  ipcMain.handle('app:getVersion', () => APP_VERSION);
+  ipcMain.handle('app:openReleases', async () => { try { await shell.openExternal('https://github.com/Markimark09/SnapGuide/releases'); return { ok: true }; } catch (error) { return { ok: false, message: error.message }; } });
   ipcMain.on('app:action', (_event, action) => {
     if (action === 'region') startRegionCapture();
     else if (action === 'full') captureFullscreen();
     else if (action === 'record') toggleRecording();
-    else if (action === 'timer3') startTimedCapture(3);
+    else if (action === 'timer') startTimedCapture(loadSettings().timerDuration || 3);
     else if (action === 'timer5') startTimedCapture(5);
   });
 }
 
 function registerShortcuts() {
   globalShortcut.unregisterAll();
+  const errors = [];
   if (process.platform === 'linux' && process.env.XDG_SESSION_TYPE === 'wayland') {
     console.warn('SnapGuide: globale Tastenkürzel können unter Wayland eingeschränkt sein.');
   }
@@ -609,13 +652,18 @@ function registerShortcuts() {
         if (action === 'region') startRegionCapture();
         else if (action === 'full') captureFullscreen();
         else if (action === 'record') toggleRecording();
-        else if (action === 'timer3') startTimedCapture(3);
+        else if (action === 'timer') startTimedCapture(loadSettings().timerDuration || 3);
       });
-      if (!registered) console.warn(`SnapGuide: shortcut could not be registered: ${accelerator}`);
+      if (!registered) {
+        const message = `Tastenkürzel konnte nicht registriert werden: ${accelerator}`;
+        console.warn('SnapGuide:', message); errors.push(message);
+      }
     } catch (error) {
-      console.warn(`SnapGuide: shortcut registration failed (${accelerator}):`, error.message);
+      const message = `Registrierung fehlgeschlagen (${accelerator}): ${error.message}`;
+      console.warn('SnapGuide:', message); errors.push(message);
     }
   }
+  return errors;
 }
 
 function buildTrayMenu() {
@@ -629,7 +677,8 @@ function buildTrayMenu() {
     { type: 'separator' },
     { label: recorder.active ? 'Aufzeichnung stoppen' : 'Aufzeichnung starten', click: () => toggleRecording() },
     { type: 'separator' },
-    { label: 'Schnellspeichern (PNG)', type: 'checkbox', checked: Boolean(loadSettings().quickSave), click: (item) => { const settings = loadSettings(); settings.quickSave = item.checked; saveSettings(settings); updateTray(); } },
+    { label: 'Schnellspeichern', type: 'checkbox', checked: Boolean(loadSettings().quickSave), click: (item) => { const settings = loadSettings(); settings.quickSave = item.checked; saveSettings(settings); updateTray(); } },
+    { label: 'Automatisch nach Updates suchen', type: 'checkbox', checked: loadSettings().autoCheckUpdates !== false, click: (item) => { const settings = loadSettings(); settings.autoCheckUpdates = item.checked; saveSettings(settings); updateTray(); } },
     {
       label: process.platform === 'win32' ? 'Mit Windows starten' : 'Mit System starten',
       type: 'checkbox',
@@ -637,14 +686,18 @@ function buildTrayMenu() {
       click: (item) => setAutostart(item.checked)
     },
     { type: 'separator' },
+    { label: 'Nach Updates suchen…', click: () => { if (updater) void updater.checkNow(true); } },
+    { label: 'Einstellungen…', click: () => openSettings() },
+    { label: `SnapGuide v${APP_VERSION}`, enabled: false },
+    { type: 'separator' },
     { label: 'SnapGuide öffnen', click: () => showHome() },
     { label: 'Beenden', click: () => { isQuitting = true; app.quit(); } }
   ]);
 }
 
-function updateTray() {
+function updateTray(tooltip) {
   if (!tray) return;
-  try { tray.setContextMenu(buildTrayMenu()); }
+  try { if (tooltip) tray.setToolTip(`SnapGuide – ${tooltip}`); else tray.setToolTip(`SnapGuide v${APP_VERSION}`); tray.setContextMenu(buildTrayMenu()); }
   catch (error) { console.warn('SnapGuide: tray menu update failed:', error.message); }
 }
 
@@ -677,7 +730,11 @@ function setupApplication() {
   app.whenReady().then(() => {
     initializeAutostart();
     createTray();
+    applySavedShortcuts();
     registerShortcuts();
+    updater = createUpdater({ getSettings: loadSettings, saveSettings, updateTray });
+    updater.registerIpc();
+    updater.start();
     if (!isHiddenStart) showHome();
     app.on('activate', () => { if (!isHiddenStart) showHome(); });
   }).catch((error) => console.warn('SnapGuide: app startup failed:', error.message));
@@ -694,4 +751,4 @@ if (!gotLock) {
   setupApplication();
 }
 
-module.exports = { getAutostart, setAutostart, loadSettings, saveSettings };
+module.exports = { getAutostart, setAutostart, loadSettings, saveSettings, validateShortcuts };

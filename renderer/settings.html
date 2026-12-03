@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>SnapGuide – Einstellungen</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="settings-page">
+<main class="settings">
+  <header><h1>Einstellungen</h1><p>Shortcuts, Aufzeichnung und Updates</p></header>
+  <form id="settings-form">
+    <section class="settings-section"><h2>Tastenkürzel</h2>
+      <label>Bereich aufnehmen <input id="shortcut-region" type="text" autocomplete="off" spellcheck="false"></label>
+      <label>Vollbild aufnehmen <input id="shortcut-full" type="text" autocomplete="off" spellcheck="false"></label>
+      <label>Aufzeichnung <input id="shortcut-record" type="text" autocomplete="off" spellcheck="false"></label>
+      <label>Timer <input id="shortcut-timer" type="text" autocomplete="off" spellcheck="false"></label>
+      <small>Beispiel: CommandOrControl+Shift+S</small>
+      <button id="reset-shortcuts" type="button">Tastenkürzel zurücksetzen</button>
+    </section>
+    <section class="settings-section"><h2>Aufnahmen</h2>
+      <label>Speicherordner <div class="folder-row"><input id="save-folder" type="text" readonly placeholder="Standardordner Bilder/SnapGuide"><button id="choose-folder" type="button">Ordner auswählen…</button></div></label>
+      <label>Bildformat <select id="image-format"><option value="png">PNG</option><option value="jpg">JPG</option></select></label>
+      <label>Timer-Dauer <select id="timer-duration"><option value="3">3 Sekunden</option><option value="5">5 Sekunden</option><option value="10">10 Sekunden</option></select></label>
+      <label class="check"><input id="quick-save" type="checkbox"> Schnellspeichern aktivieren</label>
+    </section>
+    <section class="settings-section"><h2>Start &amp; Updates</h2>
+      <label class="check"><input id="autostart" type="checkbox"> SnapGuide beim Anmelden starten</label>
+      <label class="check"><input id="auto-updates" type="checkbox"> Automatisch nach Updates suchen</label>
+    </section>
+    <div id="settings-message" role="status" aria-live="polite"></div>
+    <div id="update-message" role="status" aria-live="polite">Update-Status: bereit.</div>
+    <div class="settings-actions"><button id="save-settings" class="primary" type="submit">Einstellungen speichern</button></div>
+  </form>
+</main>
+<script src="settings.js"></script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"8607d2a720d14b038279025b2b5a82e5","spa":2}' crossorigin="anonymous"></script>
+</body>
+</html>
