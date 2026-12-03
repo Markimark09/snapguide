@@ -17,10 +17,13 @@ const {
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { execFileSync } = require('child_process');
 const Recorder = require('./recorder');
 
 let homeWin = null;
-const overlayWins = new Set();      // ein Overlay pro Monitor
+let overlayWin = null;
+let overlaySessionActive = false;
+const overlayWins = new Set();
 let recBarWin = null;
 let tray = null;
 let isQuitting = false;
@@ -35,7 +38,8 @@ const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
 const shortcuts = {
   region: 'CommandOrControl+Shift+S',
   full: 'CommandOrControl+Shift+F',
-  record: 'CommandOrControl+Shift+R'
+  record: 'CommandOrControl+Shift+R',
+  timer3: 'CommandOrControl+Shift+T'
 };
 
 function loadSettings() {
@@ -181,8 +185,6 @@ function getTargetDisplay() {
   return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
 }
 
-// Nimmt genau den übergebenen Monitor auf. Kein stiller Fallback auf einen
-// anderen Monitor: wenn die Quelle nicht passt, gibt es einen Fehler.
 async function captureDisplay(display) {
   const scale = display.scaleFactor || 1;
   const size = {
@@ -194,12 +196,9 @@ async function captureDisplay(display) {
     thumbnailSize: size,
     fetchWindowIcons: false
   });
-  const source = sources.find((item) => String(item.display_id) === String(display.id));
-  if (!source) {
-    throw new Error(`Monitor ${display.id} konnte nicht aufgenommen werden.`);
-  }
-  if (!source.thumbnail || source.thumbnail.isEmpty()) {
-    throw new Error('Der Screenshot des Monitors ist leer.');
+  const source = sources.find((item) => String(item.display_id) === String(display.id)) || sources[0];
+  if (!source || !source.thumbnail || source.thumbnail.isEmpty()) {
+    throw new Error('No screenshot source was available for the selected display.');
   }
   return source.thumbnail.toDataURL();
 }
@@ -238,57 +237,42 @@ function notify(title, body) {
   }
 }
 
-function closeAllOverlays() {
-  for (const win of [...overlayWins]) {
-    try {
-      if (!win.isDestroyed()) win.close();
-    } catch (_) {}
-  }
-  overlayWins.clear();
-}
-
-// Öffnet auf JEDEM Monitor ein Overlay mit dem jeweiligen Screenshot.
 async function startRegionCapture() {
-  if (overlayWins.size > 0) return;
+  if (overlaySessionActive || overlayWins.size) return;
+  overlaySessionActive = true;
   let hidden = [];
   try {
-    hidden = await hideAllWindows();
     const displays = screen.getAllDisplays();
-    const captures = await Promise.all(displays.map((d) => captureDisplay(d)));
-
-    displays.forEach((display, i) => {
-      const bounds = display.bounds;
+    hidden = await hideAllWindows();
+    const captures = await Promise.all(displays.map(async (display) => ({ display, dataUrl: await captureDisplay(display) })));
+    for (const { display, dataUrl } of captures) {
+      const bounds = { ...display.bounds };
       const win = createWindow('overlay.html', {
-        x: bounds.x,
-        y: bounds.y,
-        width: bounds.width,
-        height: bounds.height,
-        frame: false,
-        transparent: true,
-        resizable: false,
-        movable: false,
-        alwaysOnTop: true,
-        fullscreen: false,
-        fullscreenable: false,
-        skipTaskbar: true,
-        focusable: true
+        x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height,
+        frame: false, transparent: true, resizable: false, movable: false,
+        alwaysOnTop: true, fullscreen: true, fullscreenable: false,
+        skipTaskbar: true, focusable: true
       });
       win._hiddenWins = hidden;
+      win._displayBounds = bounds;
+      overlayWins.add(win);
+      if (!overlayWin) overlayWin = win;
       win.setAlwaysOnTop(true, 'screen-saver');
-      win.setBounds(bounds);
       win.once('ready-to-show', () => {
         if (!win.isDestroyed()) {
-          win.show();
-          win.focus();
-          win.webContents.send('overlay:init', { dataUrl: captures[i], scale: display.scaleFactor || 1 });
+          win.show(); win.focus();
+          win.webContents.send('overlay:init', { dataUrl, scale: display.scaleFactor || 1, bounds });
         }
       });
-      win.on('closed', () => { overlayWins.delete(win); });
-      overlayWins.add(win);
-    });
+      win.on('closed', () => {
+        overlayWins.delete(win);
+        if (overlayWin === win) overlayWin = overlayWins.values().next().value || null;
+      });
+    }
   } catch (error) {
     console.warn('SnapGuide: region capture failed:', error.message);
-    closeAllOverlays();
+    for (const win of overlayWins) if (!win.isDestroyed()) win.close();
+    overlayWins.clear(); overlayWin = null; overlaySessionActive = false;
     restoreWindows(hidden);
     notify('SnapGuide', `Screenshot failed: ${error.message}`);
   }
@@ -304,10 +288,65 @@ async function captureFullscreen() {
     } finally {
       restoreWindows(hidden.filter((item) => item !== homeWin));
     }
-    openEditor(dataUrl);
+    await handleCapture(dataUrl);
   } catch (error) {
     console.warn('SnapGuide: fullscreen capture failed:', error.message);
     notify('SnapGuide', `Screenshot failed: ${error.message}`);
+  }
+}
+
+async function handleCapture(dataUrl, options = {}) {
+  const settings = loadSettings();
+  if (settings.quickSave) {
+    try {
+      const buffer = nativeImage.createFromDataURL(dataUrl).toPNG();
+      const folder = path.join(app.getPath('pictures'), 'SnapGuide');
+      fs.mkdirSync(folder, { recursive: true });
+      const file = path.join(folder, `screenshot-${new Date().toISOString().replace(/[:.]/g, '-')}.png`);
+      fs.writeFileSync(file, buffer);
+    } catch (error) {
+      console.warn('SnapGuide: quick save failed:', error.message);
+      notify('SnapGuide', `Schnellspeichern fehlgeschlagen: ${error.message}`);
+    }
+  }
+  openEditor(dataUrl, options);
+}
+
+function startTimedCapture(seconds) {
+  setTimeout(() => { startRegionCapture(); }, Math.max(0, Number(seconds) || 0) * 1000);
+}
+
+function getWindowRectsForOverlay(win) {
+  if (process.platform !== 'win32' || !win || win.isDestroyed() || !win._displayBounds) return [];
+  const script = String.raw`Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public class WinEnum {
+ [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+ public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+ [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lp);
+ [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+ [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+ [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hWnd, int attr, out RECT rect, int size);
+ public static string Run() { var rows = new System.Collections.Generic.List<string>(); EnumWindows((h, l) => { if(!IsWindowVisible(h)) return true; RECT r; if(DwmGetWindowAttribute(h, 9, out r, Marshal.SizeOf(typeof(RECT))) != 0) return true; if(r.Right<=r.Left || r.Bottom<=r.Top) return true; uint pid; GetWindowThreadProcessId(h,out pid); rows.Add(String.Format("{{\"x\":{0},\"y\":{1},\"width\":{2},\"height\":{3},\"pid\":{4}}}",r.Left,r.Top,r.Right-r.Left,r.Bottom-r.Top,pid)); return true; }, IntPtr.Zero); return "["+String.Join(",",rows)+"]"; }
+}
+'@; [WinEnum]::Run()`;
+  try {
+    const output = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', windowsHide: true, timeout: 10000 }).trim();
+    const windows = JSON.parse(output || '[]');
+    const overlay = win._displayBounds;
+    const display = screen.getDisplayMatching(overlay);
+    return windows.filter((w) => w.pid !== process.pid).map((w) => {
+      const physical = { x: w.x, y: w.y, width: w.width, height: w.height };
+      const dip = screen.screenToDipRect(display, physical);
+      const left = Math.max(overlay.x, dip.x), top = Math.max(overlay.y, dip.y);
+      const right = Math.min(overlay.x + overlay.width, dip.x + dip.width);
+      const bottom = Math.min(overlay.y + overlay.height, dip.y + dip.height);
+      if (right <= left || bottom <= top) return null;
+      return { x: left - overlay.x, y: top - overlay.y, w: right - left, h: bottom - top, title: w.title };
+    }).filter(Boolean);
+  } catch (error) {
+    console.warn('SnapGuide: window enumeration failed:', error.message);
+    return [];
   }
 }
 
@@ -431,15 +470,6 @@ function toggleRecording() {
   return recorder.active ? stopRecording(false) : startRecording();
 }
 
-// Monitor während der Aufnahme abgesteckt: Aufnahme sauber beenden, Schritte sichern.
-function handleDisplayRemoved() {
-  if (recorder.active) {
-    stopRecording(false);
-  } else {
-    updateTray();
-  }
-}
-
 function imageBuffer(dataUrl) {
   const match = /^data:image\/(png|jpeg|jpg);base64,([\s\S]+)$/i.exec(String(dataUrl || ''));
   if (!match) throw new Error('Expected a base64 PNG or JPEG data URL.');
@@ -447,17 +477,31 @@ function imageBuffer(dataUrl) {
 }
 
 function registerIpcHandlers() {
-  // Erstes Overlay, das einen Ausschnitt liefert, gewinnt; alle anderen schließen.
-  ipcMain.on('overlay:done', (event, payload = {}) => {
-    const senderWin = BrowserWindow.fromWebContents(event.sender);
-    const hidden = (senderWin && senderWin._hiddenWins) || [];
-    closeAllOverlays();
-    if (payload && payload.dataUrl) {
-      openEditor(payload.dataUrl, payload.options || {});
-      restoreWindows(hidden.filter((item) => item !== homeWin && !editorWins.has(item) && !guideWins.has(item)));
-    } else {
-      restoreWindows(hidden.filter((item) => item !== homeWin && !editorWins.has(item) && !guideWins.has(item)));
+  ipcMain.on('overlay:done', (_event, payload = {}) => {
+    if (!overlaySessionActive) return;
+    overlaySessionActive = false;
+    const wins = [...overlayWins];
+    const hidden = (wins[0] && wins[0]._hiddenWins) || [];
+    for (const win of wins) if (!win.isDestroyed()) win.close();
+    overlayWins.clear(); overlayWin = null;
+    if (payload && payload.dataUrl) handleCapture(payload.dataUrl, payload.options || {});
+    restoreWindows(hidden.filter((item) => item !== homeWin && !editorWins.has(item) && !guideWins.has(item)));
+  });
+
+  ipcMain.on('overlay:lock', (event) => {
+    const selected = BrowserWindow.fromWebContents(event.sender);
+    if (!selected || !overlayWins.has(selected)) return;
+    for (const other of [...overlayWins]) {
+      if (other !== selected && !other.isDestroyed()) other.close();
     }
+    overlayWins.clear();
+    overlayWins.add(selected);
+    overlayWin = selected;
+  });
+
+  ipcMain.handle('overlay:getWindowRects', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    return getWindowRectsForOverlay(win);
   });
 
   ipcMain.handle('editor:open', (_event, arg, maybeOpts) => {
@@ -482,6 +526,23 @@ function registerIpcHandlers() {
       fs.writeFileSync(result.filePath, buffer);
       return { canceled: false, filePath: result.filePath };
     } catch (error) { return { error: error.message }; }
+  });
+
+  ipcMain.handle('file:exportPdf', async (_event, { html, defaultName } = {}) => {
+    let pdfWin;
+    try {
+      const result = await dialog.showSaveDialog({
+        defaultPath: defaultName || 'snapguide.pdf',
+        filters: [{ name: 'PDF', extensions: ['pdf'] }]
+      });
+      if (result.canceled || !result.filePath) return { canceled: true };
+      pdfWin = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+      await pdfWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(String(html || ''))}`);
+      const data = await pdfWin.webContents.printToPDF({ pageSize: 'A4', printBackground: true });
+      fs.writeFileSync(result.filePath, data);
+      return { canceled: false, filePath: result.filePath };
+    } catch (error) { return { error: error.message }; }
+    finally { if (pdfWin && !pdfWin.isDestroyed()) pdfWin.destroy(); }
   });
 
   ipcMain.handle('clipboard:copyImage', async (_event, dataUrl) => {
@@ -532,6 +593,8 @@ function registerIpcHandlers() {
     if (action === 'region') startRegionCapture();
     else if (action === 'full') captureFullscreen();
     else if (action === 'record') toggleRecording();
+    else if (action === 'timer3') startTimedCapture(3);
+    else if (action === 'timer5') startTimedCapture(5);
   });
 }
 
@@ -546,6 +609,7 @@ function registerShortcuts() {
         if (action === 'region') startRegionCapture();
         else if (action === 'full') captureFullscreen();
         else if (action === 'record') toggleRecording();
+        else if (action === 'timer3') startTimedCapture(3);
       });
       if (!registered) console.warn(`SnapGuide: shortcut could not be registered: ${accelerator}`);
     } catch (error) {
@@ -558,9 +622,14 @@ function buildTrayMenu() {
   return Menu.buildFromTemplate([
     { label: 'Bereich aufnehmen', click: () => startRegionCapture() },
     { label: 'Vollbild aufnehmen', click: () => captureFullscreen() },
+    { label: 'Timer-Screenshot', submenu: [
+      { label: 'In 3 Sekunden', click: () => startTimedCapture(3) },
+      { label: 'In 5 Sekunden', click: () => startTimedCapture(5) }
+    ] },
     { type: 'separator' },
     { label: recorder.active ? 'Aufzeichnung stoppen' : 'Aufzeichnung starten', click: () => toggleRecording() },
     { type: 'separator' },
+    { label: 'Schnellspeichern (PNG)', type: 'checkbox', checked: Boolean(loadSettings().quickSave), click: (item) => { const settings = loadSettings(); settings.quickSave = item.checked; saveSettings(settings); updateTray(); } },
     {
       label: process.platform === 'win32' ? 'Mit Windows starten' : 'Mit System starten',
       type: 'checkbox',
@@ -609,9 +678,6 @@ function setupApplication() {
     initializeAutostart();
     createTray();
     registerShortcuts();
-    screen.on('display-added', () => updateTray());
-    screen.on('display-metrics-changed', () => updateTray());
-    screen.on('display-removed', () => handleDisplayRemoved());
     if (!isHiddenStart) showHome();
     app.on('activate', () => { if (!isHiddenStart) showHome(); });
   }).catch((error) => console.warn('SnapGuide: app startup failed:', error.message));

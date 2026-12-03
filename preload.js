@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('api', {
   // Overlay
   onOverlayInit: (cb) => ipcRenderer.on('overlay:init', (_e, d) => cb(d)),
   overlayDone: (payload) => ipcRenderer.send('overlay:done', payload),
+  overlayLock: () => ipcRenderer.send('overlay:lock'),
+  getWindowRects: () => ipcRenderer.invoke('overlay:getWindowRects'),
 
   // Editor
   onEditorLoad: (cb) => ipcRenderer.on('editor:load', (_e, d) => cb(d)),
@@ -19,6 +21,7 @@ contextBridge.exposeInMainWorld('api', {
   copyImage: (dataUrl) => ipcRenderer.invoke('clipboard:copyImage', dataUrl),
   saveText: (content, defaultName, filters) => ipcRenderer.invoke('file:saveText', { content, defaultName, filters }),
   exportMarkdown: (markdown, images, title) => ipcRenderer.invoke('file:exportMarkdown', { markdown, images, title }),
+  exportPdf: (html, defaultName) => ipcRenderer.invoke('file:exportPdf', { html, defaultName }),
 
   // App
   getShortcuts: () => ipcRenderer.invoke('app:getShortcuts'),

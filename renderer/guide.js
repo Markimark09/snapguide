@@ -226,7 +226,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 // ---------- Export HTML ----------
-document.getElementById('expHtml').onclick = async () => {
+function buildExportHtml() {
     const title = document.getElementById('title').value || 'Anleitung';
     const items = steps.map((s, i) => `
     <section>
@@ -241,18 +241,29 @@ document.getElementById('expHtml').onclick = async () => {
 body{font-family:Segoe UI,Arial,sans-serif;background:#f4f6f4;color:#1b231d;margin:0;padding:40px 16px}
 main{max-width:900px;margin:auto}
 h1{font-size:32px;margin-bottom:30px}
-section{background:#fff;border-radius:14px;padding:22px;margin-bottom:26px;box-shadow:0 2px 12px rgba(0,0,0,.08)}
+@page{size:A4;margin:18mm}body{padding:0}main{max-width:none}section{background:#fff;border-radius:14px;padding:22px;margin-bottom:26px;box-shadow:0 2px 12px rgba(0,0,0,.08);page-break-inside:avoid;break-inside:avoid}
 h2{display:flex;align-items:center;gap:12px;font-size:20px;margin:0 0 10px}
 h2 span{background:#6fa536;color:#fff;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:16px}
 p{line-height:1.6;color:#3a463d}
 img{max-width:100%;border-radius:10px;border:1px solid #dfe5df;margin-top:10px}
 </style></head><body><main><h1>${esc(title)}</h1>${items}</main></body></html>`;
 
+    return { html, title };
+}
+
+document.getElementById('expHtml').onclick = async () => {
+    const { html, title } = buildExportHtml();
     const r = await window.api.saveText(html, `${title}.html`, [{ name: 'HTML', extensions: ['html'] }]);
     if (r && r.error) alert('Fehler: ' + r.error);
     else if (r && !r.canceled) alert('Gespeichert: ' + r.filePath);
 };
 
+document.getElementById('expPdf').onclick = async () => {
+    const { html, title } = buildExportHtml();
+    const r = await window.api.exportPdf(html, `${title}.pdf`);
+    if (r && r.error) alert('Fehler: ' + r.error);
+    else if (r && !r.canceled) alert('Exportiert nach: ' + r.filePath);
+};
 // ---------- Export Markdown ----------
 document.getElementById('expMd').onclick = async () => {
     const title = document.getElementById('title').value || 'Anleitung';

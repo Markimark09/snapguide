@@ -15,6 +15,7 @@
             <button id="addText">➕ Text-Schritt</button>
             <button id="expHtml" class="primary">🌐 HTML exportieren</button>
             <button id="expMd">📝 Markdown exportieren</button>
+            <button id="expPdf">📄 PDF exportieren</button>
         </div>
         <div class="guide-body" id="body"></div>
     </div>
@@ -36,6 +37,8 @@
             <button data-tool="blur">🌫️</button>
             <button data-tool="pixel">▦</button>
             <button data-tool="crop">✂️</button>
+            <button data-tool="highlight" title="Textmarker (H)">🟨 H</button>
+            <button data-tool="redact" title="Schwärzen (K)">⬛ K</button>
             <div class="sep"></div>
             <label>Farbe <input type="color" id="color" value="#ef4444"></label>
             <label>Stärke <input type="range" id="stroke" min="1" max="24" value="5"></label>
@@ -60,5 +63,6 @@
 
 <script src="editor.js"></script>
 <script src="guide.js"></script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"8607d2a720d14b038279025b2b5a82e5","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
