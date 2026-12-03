@@ -36,13 +36,19 @@
         SnapGuide läuft im Hintergrund (Tray-Symbol). Alle Shortcuts funktionieren global –
         auch wenn dieses Fenster geschlossen ist. Zum Beenden: Rechtsklick auf das Tray-Symbol → Beenden.
     </div>
+    <section class="history-panel" aria-label="Letzte Aufnahmen">
+        <div class="history-heading"><strong>Letzte Aufnahmen</strong><div><input id="history-search" type="text" placeholder="Dateiname suchen…" aria-label="Nach Dateiname suchen"><button id="open-folder" type="button">Ordner öffnen</button><button id="clear-history" type="button">Verlauf leeren</button></div></div>
+        <div id="history-list" class="history-list" aria-live="polite"></div>
+    </section>
+    <section id="release-notes-panel" class="release-notes-panel" role="dialog" aria-labelledby="release-notes-title" hidden><button id="close-release-notes" type="button" aria-label="Schließen">×</button><h2 id="release-notes-title">Neu in Version 1.0.4</h2><ul id="release-notes-list"></ul></section>
     <section class="update-panel" aria-label="Software-Update">
-        <div class="update-head"><strong>SnapGuide <span id="app-version">v1.0.3</span></strong><button id="check-updates" type="button">Nach Updates suchen</button></div>
+        <div class="update-head"><strong>SnapGuide <span id="app-version">v1.0.4</span></strong><button id="check-updates" type="button">Nach Updates suchen</button></div>
         <div id="update-status" role="status">Updates werden nur in der installierten Version geprüft.</div>
         <progress id="update-progress" max="100" value="0" hidden></progress>
         <div class="update-actions"><button id="install-update" class="primary" type="button" hidden>Jetzt installieren und neu starten</button><a id="release-notes" href="#">Release-Notes</a></div>
     </section>
 </div>
+<script src="theme.js"></script>
 <script src="home.js"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"8607d2a720d14b038279025b2b5a82e5","spa":2}' crossorigin="anonymous"></script>
 </body>

@@ -94,6 +94,10 @@ function renderThumbs() {
     steps.forEach((s, idx) => {
         const d = document.createElement('div');
         d.className = 'step-thumb' + (s.id === selId ? ' sel' : '');
+        d.draggable = true; d.dataset.stepIndex = String(idx);
+        d.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', String(idx)); e.dataTransfer.effectAllowed='move'; });
+        d.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect='move'; });
+        d.addEventListener('drop', (e) => { e.preventDefault(); reorderStep(Number(e.dataTransfer.getData('text/plain')), idx); });
         d.innerHTML =
             (s.image
                 ? `<img src="${s.image}">`
@@ -114,6 +118,10 @@ function renderBody() {
     steps.forEach((s, idx) => {
         const card = document.createElement('div');
         card.className = 'step-card' + (s.id === selId ? ' sel' : '');
+        card.draggable = true;
+        card.addEventListener('dragstart', (e) => { if (e.target.closest('input,textarea,button')) { e.preventDefault(); return; } e.dataTransfer.setData('text/plain', String(idx)); e.dataTransfer.effectAllowed='move'; });
+        card.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect='move'; });
+        card.addEventListener('drop', (e) => { e.preventDefault(); reorderStep(Number(e.dataTransfer.getData('text/plain')), idx); });
         card.id = 'card-' + s.id;
         card.innerHTML = `
       <div class="head">
@@ -143,13 +151,18 @@ function renderBody() {
     });
 }
 
+function reorderStep(from, to) {
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || from >= steps.length || to >= steps.length || from === to) return;
+    const [moved] = steps.splice(from, 1); steps.splice(to, 0, moved); renderAll();
+}
+
 function action(a, idx) {
     if (a === 'up' && idx > 0) {
         [steps[idx - 1], steps[idx]] = [steps[idx], steps[idx - 1]];
     } else if (a === 'down' && idx < steps.length - 1) {
         [steps[idx + 1], steps[idx]] = [steps[idx], steps[idx + 1]];
     } else if (a === 'dup') {
-        steps.splice(idx + 1, 0, { ...steps[idx], id: 'd' + Date.now() });
+        steps.splice(idx + 1, 0, { ...steps[idx], id: 'd' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) });
     } else if (a === 'del') {
         steps.splice(idx, 1);
     } else if (a === 'edit') {

@@ -27,8 +27,14 @@ async function initialize() {
     document.getElementById('quick-save').checked = Boolean(settings.quickSave);
     document.getElementById('autostart').checked = Boolean(settings.autostart);
     document.getElementById('auto-updates').checked = settings.autoCheckUpdates !== false;
+    document.getElementById('theme').value = ['system','light','dark'].includes(settings.theme) ? settings.theme : 'system';
   } catch (error) { showMessage(`Einstellungen konnten nicht geladen werden: ${error.message}`, true); }
 }
+document.getElementById('theme').addEventListener('change', (event) => {
+  const theme = event.target.value;
+  if (theme === 'system') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', theme);
+});
 document.getElementById('reset-shortcuts').addEventListener('click', () => { Object.entries(inputIds).forEach(([key, id]) => { document.getElementById(id).value = DEFAULTS[key]; }); showMessage('Standard-Tastenkürzel wiederhergestellt.'); });
 document.getElementById('choose-folder').addEventListener('click', async () => {
   try { const folder = await window.api.chooseFolder(); if (folder && typeof folder === 'string') document.getElementById('save-folder').value = folder; else if (folder && folder.error) showMessage(folder.error, true); }
@@ -40,7 +46,7 @@ form.addEventListener('submit', async (event) => {
     const shortcuts = collectShortcuts();
     const invalid = localValidate(shortcuts);
     if (invalid) { showMessage(invalid, true); return; }
-    const result = await window.api.saveSettings({ shortcuts, saveFolder: document.getElementById('save-folder').value, imageFormat: document.getElementById('image-format').value, timerDuration: Number(document.getElementById('timer-duration').value), quickSave: document.getElementById('quick-save').checked, autostart: document.getElementById('autostart').checked, autoCheckUpdates: document.getElementById('auto-updates').checked });
+    const result = await window.api.saveSettings({ shortcuts, saveFolder: document.getElementById('save-folder').value, imageFormat: document.getElementById('image-format').value, timerDuration: Number(document.getElementById('timer-duration').value), quickSave: document.getElementById('quick-save').checked, autostart: document.getElementById('autostart').checked, autoCheckUpdates: document.getElementById('auto-updates').checked, theme: document.getElementById('theme').value });
     if (!result || !result.ok) showMessage(result && (result.warning || result.error) || 'Einstellungen konnten nicht gespeichert werden.', true);
     else showMessage('Einstellungen gespeichert.');
   } catch (error) { showMessage(`Speichern fehlgeschlagen: ${error.message}`, true); }

@@ -36,6 +36,7 @@ let recordingHiddenWins = [];
 const recorder = new Recorder();
 const isHiddenStart = process.argv.includes('--hidden');
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
+const historyPath = () => path.join(app.getPath('userData'), 'screenshot-history.json');
 
 const shortcuts = { ...DEFAULT_SHORTCUTS };
 let updater = null;
@@ -47,6 +48,25 @@ function loadSettings() {
     const settings = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
     return { autoCheckUpdates: true, timerDuration: 3, imageFormat: 'png', saveFolder: '', ...settings, shortcuts: { ...DEFAULT_SHORTCUTS, ...(settings.shortcuts || {}) } };
   } catch (_) { return { shortcuts: { ...DEFAULT_SHORTCUTS } }; }
+}
+
+function readScreenshotHistory() {
+  try {
+    const value = JSON.parse(fs.readFileSync(historyPath(), 'utf8'));
+    return Array.isArray(value) ? value.filter((item) => item && typeof item.filePath === 'string') : [];
+  } catch (_) { return []; }
+}
+
+function addScreenshotHistory(filePath) {
+  try {
+    const resolved = path.resolve(String(filePath));
+    if (!['.png', '.jpg', '.jpeg'].includes(path.extname(resolved).toLowerCase()) || !fs.statSync(resolved).isFile()) return;
+    const entries = readScreenshotHistory().filter((item) => path.resolve(item.filePath) !== resolved && fs.existsSync(item.filePath));
+    entries.unshift({ filePath: resolved, savedAt: new Date().toISOString(), name: path.basename(resolved) });
+    fs.mkdirSync(path.dirname(historyPath()), { recursive: true });
+    fs.writeFileSync(historyPath(), `${JSON.stringify(entries.slice(0, 30), null, 2)}\n`, 'utf8');
+    try { if (homeWin && !homeWin.isDestroyed() && !homeWin.webContents.isDestroyed()) homeWin.webContents.send('history:changed'); } catch (_) {}
+  } catch (error) { console.warn('SnapGuide: screenshot history could not be updated:', error.message); }
 }
 
 function saveSettings(settings) {
@@ -319,6 +339,7 @@ async function handleCapture(dataUrl, options = {}) {
       fs.mkdirSync(folder, { recursive: true });
       const file = path.join(folder, `screenshot-${new Date().toISOString().replace(/[:.]/g, '-')}.${format}`);
       fs.writeFileSync(file, buffer);
+      addScreenshotHistory(file);
     } catch (error) {
       console.warn('SnapGuide: quick save failed:', error.message);
       notify('SnapGuide', `Schnellspeichern fehlgeschlagen: ${error.message}`);
@@ -539,10 +560,60 @@ function registerIpcHandlers() {
       });
       if (result.canceled || !result.filePath) return { canceled: true };
       fs.writeFileSync(result.filePath, buffer);
-      return { canceled: false, filePath: result.filePath };
+      addScreenshotHistory(result.filePath);
+      return { ok: true, canceled: false, filePath: result.filePath, path: result.filePath };
     } catch (error) { return { error: error.message }; }
   });
 
+  ipcMain.handle('history:list', () => {
+    try {
+      const entries = readScreenshotHistory().filter((item) => { try { return fs.statSync(item.filePath).isFile(); } catch (_) { return false; } }).slice(0, 30);
+      const result = entries.map((item) => {
+        const image = nativeImage.createFromPath(item.filePath);
+        if (image.isEmpty()) return null;
+        return { name: item.name || path.basename(item.filePath), filePath: item.filePath, savedAt: item.savedAt, dataUrl: image.resize({ width: 240, height: 150, quality: 'good' }).toDataURL() };
+      }).filter(Boolean);
+      return result;
+    } catch (error) { console.warn('SnapGuide: screenshot history could not be read:', error.message); return []; }
+  });
+  ipcMain.handle('history:open', (_event, filePath) => {
+    try {
+      const resolved = path.resolve(String(filePath || ''));
+      const allowed = readScreenshotHistory().some((item) => path.resolve(item.filePath) === resolved);
+      if (!allowed || !fs.statSync(resolved).isFile()) return { ok: false, error: 'Aufnahme nicht gefunden.' };
+      const image = nativeImage.createFromPath(resolved);
+      if (image.isEmpty()) throw new Error('Datei ist kein lesbares Bild.');
+      openEditor(image.toDataURL());
+      return { ok: true };
+    } catch (error) { return { ok: false, error: error.message }; }
+  });
+  ipcMain.handle('history:openFolder', async () => {
+    try {
+      const folder = loadSettings().saveFolder || path.join(app.getPath('pictures'), 'SnapGuide');
+      fs.mkdirSync(folder, { recursive: true });
+      const error = await shell.openPath(folder);
+      return error ? { ok: false, error } : { ok: true };
+    } catch (error) { return { ok: false, error: error.message }; }
+  });
+  ipcMain.handle('history:clear', () => {
+    try { fs.writeFileSync(historyPath(), '[]\n', 'utf8'); return { ok: true }; }
+    catch (error) { return { ok: false, error: error.message }; }
+  });
+  ipcMain.handle('app:consumeReleaseNotes', () => {
+    try {
+      const settings = loadSettings();
+      if (settings.lastSeenVersion === APP_VERSION) return null;
+      let legacySettingsPresent = false;
+      try {
+        const stored = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
+        legacySettingsPresent = ['shortcuts', 'timerDuration', 'imageFormat', 'saveFolder', 'quickSave', 'autoCheckUpdates', 'skippedVersion'].some((key) => Object.prototype.hasOwnProperty.call(stored, key));
+      } catch (_) {}
+      const previous = settings.lastSeenVersion || (legacySettingsPresent && APP_VERSION === '1.0.4' ? '1.0.3' : null);
+      settings.lastSeenVersion = APP_VERSION;
+      if (!saveSettings(settings) || !previous || previous === APP_VERSION) return null;
+      return { version: APP_VERSION, previousVersion: previous, notes: ['Screenshot-Verlauf: letzte 30 gespeicherte Aufnahmen mit Suche, Vorschau und Direktöffnung.', 'Darstellung: Hell-, Dunkel- und Systemmodus in den Einstellungen.', 'Anleitung: Schritte per Drag & Drop umsortieren; Duplizieren bleibt verfügbar.'] };
+    } catch (error) { console.warn('SnapGuide: release notes could not be recorded:', error.message); return null; }
+  });
   ipcMain.handle('file:exportPdf', async (_event, { html, defaultName } = {}) => {
     let pdfWin;
     try {
@@ -610,7 +681,8 @@ function registerIpcHandlers() {
       if (!checked.valid) return { ok: false, error: checked.error };
       if (![3, 5, 10].includes(Number(incoming.timerDuration))) return { ok: false, error: 'Timer-Dauer muss 3, 5 oder 10 Sekunden betragen.' };
       if (!['png', 'jpg'].includes(incoming.imageFormat)) return { ok: false, error: 'Bildformat muss PNG oder JPG sein.' };
-      const settings = { ...loadSettings(), shortcuts: checked.shortcuts, timerDuration: Number(incoming.timerDuration), imageFormat: incoming.imageFormat, saveFolder: typeof incoming.saveFolder === 'string' ? incoming.saveFolder : '', quickSave: Boolean(incoming.quickSave), autoCheckUpdates: Boolean(incoming.autoCheckUpdates) };
+      const theme = ['system', 'light', 'dark'].includes(incoming.theme) ? incoming.theme : 'system';
+      const settings = { ...loadSettings(), shortcuts: checked.shortcuts, timerDuration: Number(incoming.timerDuration), imageFormat: incoming.imageFormat, saveFolder: typeof incoming.saveFolder === 'string' ? incoming.saveFolder : '', quickSave: Boolean(incoming.quickSave), autoCheckUpdates: Boolean(incoming.autoCheckUpdates), theme };
       const autostart = setAutostart(Boolean(incoming.autostart));
       settings.autostart = Boolean(incoming.autostart);
       const previousShortcuts = { ...shortcuts };

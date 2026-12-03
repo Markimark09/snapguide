@@ -3,11 +3,42 @@ const statusEl = document.getElementById('update-status');
 const progress = document.getElementById('update-progress');
 const install = document.getElementById('install-update');
 const text = (message) => { if (statusEl) statusEl.textContent = String(message || ''); };
+let historyItems = [];
+async function refreshHistory() {
+  const list = document.getElementById('history-list');
+  try {
+    historyItems = await window.api.listScreenshotHistory();
+    renderHistory();
+  } catch (error) { list.textContent = `Verlauf konnte nicht geladen werden: ${error.message}`; }
+}
+function renderHistory() {
+  const list = document.getElementById('history-list');
+  const query = document.getElementById('history-search').value.trim().toLocaleLowerCase('de');
+  const items = historyItems.filter((item) => item.name.toLocaleLowerCase('de').includes(query));
+  list.replaceChildren();
+  if (!items.length) { const empty = document.createElement('span'); empty.className='history-empty'; empty.textContent = historyItems.length ? 'Keine passenden Aufnahmen.' : 'Noch keine gespeicherten Screenshots.'; list.appendChild(empty); return; }
+  for (const item of items) {
+    const button = document.createElement('button'); button.type='button'; button.className='history-item'; button.title=item.name;
+    const img = document.createElement('img'); img.src=item.dataUrl; img.alt='';
+    const name=document.createElement('span'); name.textContent=item.name;
+    button.append(img,name);
+    button.addEventListener('click', async () => { const result=await window.api.openHistoryImage(item.filePath); if (!result || !result.ok) text(result && result.error || 'Aufnahme konnte nicht geöffnet werden.'); });
+    list.appendChild(button);
+  }
+}
+
 async function start() {
   try {
     const version = await window.api.getVersion();
     document.getElementById('app-version').textContent = `v${version}`;
     const settings = await window.api.getSettings();
+    await refreshHistory();
+    window.api.onHistoryChanged(() => { void refreshHistory(); });
+    document.getElementById('history-search').addEventListener('input', renderHistory);
+    document.getElementById('open-folder').addEventListener('click', async () => { const result=await window.api.openScreenshotFolder(); if (result && !result.ok) text(result.error); });
+    document.getElementById('clear-history').addEventListener('click', async () => { const result=await window.api.clearScreenshotHistory(); if (result && result.ok) { historyItems=[]; renderHistory(); } else text(result && result.error || 'Verlauf konnte nicht geleert werden.'); });
+    const notes=await window.api.consumeReleaseNotes();
+    if (notes) { const panel=document.getElementById('release-notes-panel'); document.getElementById('release-notes-title').textContent=`Neu in Version ${notes.version}`; const ul=document.getElementById('release-notes-list'); for (const item of notes.notes || []) { const li=document.createElement('li'); li.textContent=item; ul.appendChild(li); } panel.hidden=false; document.getElementById('close-release-notes').addEventListener('click', () => { panel.hidden=true; }); }
     if (settings && settings.packaged === false) text('Updates sind im Entwicklungsmodus deaktiviert.');
     if (settings && settings.shortcuts) {
       const labels = { region: 'k-region', full: 'k-full', record: 'k-record' };

@@ -183,3 +183,27 @@ canvas { display: block; }
 @media (max-width: 560px) { .settings-section > label:not(.check) { grid-template-columns: 1fr; gap: 5px; } .settings-section small { margin-left: 0; } .update-panel { left: 10px; right: 10px; } }
 
 #update-message { color: var(--muted); font-size: 12px; margin: 0 0 12px; }
+
+/* Theme tokens: dark is default; system follows OS appearance. */
+ :root[data-theme="light"] { --bg:#f4f6f2; --bg2:#ffffff; --bg3:#e8ede5; --line:#d5ddd1; --text:#202820; --muted:#5e6b60; --accent:#568b20; --accent2:#4e7d20; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) { --bg:#f4f6f2; --bg2:#ffffff; --bg3:#e8ede5; --line:#d5ddd1; --text:#202820; --muted:#5e6b60; --accent:#568b20; --accent2:#4e7d20; }
+}
+:root[data-theme="dark"] { --bg:#0f1210; --bg2:#161b17; --bg3:#1d241f; --line:#2a332c; --text:#e9efe9; --muted:#8a978c; --accent:#8bc34a; --accent2:#6fa536; }
+.history-panel { position:absolute; left:20px; right:20px; bottom:132px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--bg2); }
+.history-heading,.history-heading>div { display:flex; align-items:center; gap:7px; justify-content:space-between; }
+.history-heading>div { justify-content:flex-end; }
+.history-heading input { width:170px; padding:6px 8px; font-size:12px; }
+.history-heading button { padding:6px 8px; font-size:12px; }
+.history-list { display:flex; gap:9px; overflow-x:auto; min-height:82px; padding-top:9px; }
+.history-item { flex:0 0 120px; padding:4px; display:flex; flex-direction:column; gap:4px; overflow:hidden; font-size:11px; }
+.history-item img { width:110px; height:56px; object-fit:cover; border-radius:4px; background:#000; }
+.history-item span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.history-empty { color:var(--muted); align-self:center; font-size:12px; }
+.release-notes-panel { position:fixed; z-index:50; top:18px; right:18px; width:min(380px, calc(100% - 36px)); padding:18px; border:1px solid var(--accent); border-radius:12px; background:var(--bg2); box-shadow:0 12px 40px #0008; }
+.release-notes-panel[hidden] { display:none; }
+.release-notes-panel h2 { font-size:18px; margin:0 24px 10px 0; }
+.release-notes-panel ul { padding-left:20px; line-height:1.5; color:var(--muted); }
+.release-notes-panel li { margin:7px 0; }
+#close-release-notes { position:absolute; top:9px; right:9px; padding:2px 8px; font-size:18px; }
+@media (max-height:700px) { .home { padding-bottom:200px; } .history-panel { bottom:145px; } .history-list { min-height:62px; } .history-item img { height:40px; } }
