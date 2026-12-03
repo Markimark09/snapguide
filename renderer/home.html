@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>SnapGuide</title>
     <link rel="stylesheet" href="styles.css">
 </head>
@@ -11,21 +12,27 @@
     <h1>Snap<span>Guide</span></h1>
     <div class="sub">Screenshots. Anleitungen. Einfach. Schnell.</div>
 
-    <div class="cards">
-        <div class="card" id="c-region">
-            <div class="ico">✂️</div>
+    <div class="cards" aria-label="Aufnahmeaktionen">
+        <div class="card" id="c-region" role="button" tabindex="0" aria-label="Bereich aufnehmen">
+            <div class="ico" aria-hidden="true">✂️</div>
             <h3>Bereich aufnehmen</h3>
             <kbd id="k-region">Strg+Umschalt+S</kbd>
             <p>Bereich mit der Maus aufziehen</p>
         </div>
-        <div class="card" id="c-full">
-            <div class="ico">🖥️</div>
+        <div class="card" id="c-full" role="button" tabindex="0" aria-label="Vollbild aufnehmen">
+            <div class="ico" aria-hidden="true">🖥️</div>
             <h3>Vollbild</h3>
             <kbd id="k-full">Strg+Umschalt+F</kbd>
             <p>Gesamten Bildschirm aufnehmen</p>
         </div>
-        <div class="card" id="c-record">
-            <div class="ico">🎬</div>
+        <div class="card" id="c-timer" role="button" tabindex="0" aria-label="Aufnahme mit Timer starten">
+            <div class="ico" aria-hidden="true">⏱️</div>
+            <h3>Timer-Aufnahme</h3>
+            <kbd id="k-timer">Timer</kbd>
+            <p>Aufnahme mit kurzem Vorlauf</p>
+        </div>
+        <div class="card" id="c-record" role="button" tabindex="0" aria-label="Anleitung aufzeichnen">
+            <div class="ico" aria-hidden="true">🎬</div>
             <h3>Anleitung aufzeichnen</h3>
             <kbd id="k-record">Strg+Umschalt+R</kbd>
             <p>Jeder Klick wird dokumentiert</p>
@@ -36,16 +43,36 @@
         SnapGuide läuft im Hintergrund (Tray-Symbol). Alle Shortcuts funktionieren global –
         auch wenn dieses Fenster geschlossen ist. Zum Beenden: Rechtsklick auf das Tray-Symbol → Beenden.
     </div>
+
     <section class="history-panel" aria-label="Letzte Aufnahmen">
-        <div class="history-heading"><strong>Letzte Aufnahmen</strong><div><input id="history-search" type="text" placeholder="Dateiname suchen…" aria-label="Nach Dateiname suchen"><button id="open-folder" type="button">Ordner öffnen</button><button id="clear-history" type="button">Verlauf leeren</button></div></div>
+        <div class="history-heading">
+            <strong>Letzte Aufnahmen</strong>
+            <div>
+                <input id="history-search" type="search" placeholder="Dateiname suchen…" aria-label="Nach Dateiname suchen">
+                <button id="open-folder" type="button">Ordner öffnen</button>
+                <button id="clear-history" type="button">Verlauf leeren</button>
+            </div>
+        </div>
         <div id="history-list" class="history-list" aria-live="polite"></div>
     </section>
-    <section id="release-notes-panel" class="release-notes-panel" role="dialog" aria-labelledby="release-notes-title" hidden><button id="close-release-notes" type="button" aria-label="Schließen">×</button><h2 id="release-notes-title">Neu in Version 1.0.4</h2><ul id="release-notes-list"></ul></section>
+
+    <section id="release-notes-panel" class="release-notes-panel" role="dialog" aria-labelledby="release-notes-title" hidden>
+        <button id="close-release-notes" type="button" aria-label="Schließen">×</button>
+        <h2 id="release-notes-title">Neu in Version 1.0.6</h2>
+        <ul id="release-notes-list"></ul>
+    </section>
+
     <section class="update-panel" aria-label="Software-Update">
-        <div class="update-head"><strong>SnapGuide <span id="app-version">v1.0.4</span></strong><button id="check-updates" type="button">Nach Updates suchen</button></div>
-        <div id="update-status" role="status">Updates werden nur in der installierten Version geprüft.</div>
-        <progress id="update-progress" max="100" value="0" hidden></progress>
-        <div class="update-actions"><button id="install-update" class="primary" type="button" hidden>Jetzt installieren und neu starten</button><a id="release-notes" href="#">Release-Notes</a></div>
+        <div class="update-head">
+            <strong>SnapGuide <span id="app-version">v1.0.6</span></strong>
+            <button id="check-updates" type="button">Nach Updates suchen</button>
+        </div>
+        <div id="update-status" role="status" aria-live="polite">Updates werden nur in der installierten Version geprüft.</div>
+        <progress id="update-progress" max="100" value="0" aria-label="Update-Fortschritt" hidden></progress>
+        <div class="update-actions">
+            <button id="install-update" class="primary" type="button" hidden>Jetzt installieren und neu starten</button>
+            <a id="release-notes" href="#">Release-Notes</a>
+        </div>
     </section>
 </div>
 <script src="theme.js"></script>
