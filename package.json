@@ -1,6 +1,6 @@
 {
   "name": "snapguide",
-  "version": "1.0.4",
+  "version": "1.0.6",
   "description": "SnapGuide screenshot and step-by-step guide app",
   "author": "SnapGuide",
   "main": "main.js",
