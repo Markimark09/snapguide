@@ -207,3 +207,7 @@ canvas { display: block; }
 .release-notes-panel li { margin:7px 0; }
 #close-release-notes { position:absolute; top:9px; right:9px; padding:2px 8px; font-size:18px; }
 @media (max-height:700px) { .home { padding-bottom:200px; } .history-panel { bottom:145px; } .history-list { min-height:62px; } .history-item img { height:40px; } }
+
+/* Tastaturbedienung: sichtbarer Fokus fuer Aufnahme-Karten */
+.card:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-color: var(--accent); }
+.card[role="button"] { cursor: pointer; }

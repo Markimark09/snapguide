@@ -8,14 +8,11 @@ const modal = document.getElementById('modal');
 
 // ---------- Hilfsfunktionen ----------
 function esc(s) {
-    return String(s ?? '').replace(/[&<>"']/g, (c) => ({
-        '&': '&',
-        '<': '<',
-        '>': '>',
-        '"': '"',
-        "'": "'",
-    }[c]));
+    const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    return String(s ?? '').replace(/[&<>"']/g, (c) => map[c]);
 }
+
+const BUTTON_TEXT = { links: 'linken', rechts: 'rechten', mitte: 'mittleren' };
 
 // Klick-Markierung ins Bild einbrennen (roter Ring + Pfeil)
 async function burnClickMarker(step) {
@@ -68,7 +65,7 @@ async function loadIncoming(incoming) {
             type: 'shot',
             image,
             title: `Schritt ${i}`,
-            text: `Klicke mit der ${s.button}en Maustaste auf die markierte Stelle.`
+            text: `Klicke mit der ${BUTTON_TEXT[s.button] || 'linken'} Maustaste auf die markierte Stelle.`
         });
         i++;
     }
@@ -249,7 +246,7 @@ function buildExportHtml() {
     </section>`).join('\n');
 
     const html = `<!DOCTYPE html>
-<html lang="de"><head><meta charset="UTF-8"><title>${esc(title)}</title>
+<html lang="de"><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${esc(title)}</title>
 <style>
 body{font-family:Segoe UI,Arial,sans-serif;background:#f4f6f4;color:#1b231d;margin:0;padding:40px 16px}
 main{max-width:900px;margin:auto}

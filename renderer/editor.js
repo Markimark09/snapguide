@@ -202,28 +202,32 @@ class ImageEditor {
 
     // ---------- Crop ----------
     _applyCrop(d) {
-        this._flatten();
-        const x = Math.round(Math.min(d.x1, d.x2)), y = Math.round(Math.min(d.y1, d.y2));
-        const w = Math.round(Math.abs(d.x2 - d.x1)), h = Math.round(Math.abs(d.y2 - d.y1));
+        // Objekte zuerst in ein Canvas einbrennen; ein Canvas ist sofort lesbar
+        // (ein frisch gesetztes Image waere noch nicht dekodiert).
+        const flat = document.createElement('canvas');
+        flat.width = this.cv.width; flat.height = this.cv.height;
+        this._renderTo(flat.getContext('2d'), false);
+
+        const x = Math.max(0, Math.round(Math.min(d.x1, d.x2)));
+        const y = Math.max(0, Math.round(Math.min(d.y1, d.y2)));
+        const w = Math.min(flat.width - x, Math.round(Math.abs(d.x2 - d.x1)));
+        const h = Math.min(flat.height - y, Math.round(Math.abs(d.y2 - d.y1)));
+        if (w < 1 || h < 1) { this.render(); return; }
+
         const c = document.createElement('canvas'); c.width = w; c.height = h;
-        c.getContext('2d').drawImage(this.base, x, y, w, h, 0, 0, w, h);
+        c.getContext('2d').drawImage(flat, x, y, w, h, 0, 0, w, h);
         const img = new Image();
         img.onload = () => {
-            this.base = img; this.objects = []; this.selected = null;
+            this._snapshotImage();
+            this.base = img; this.objects = []; this.selected = null; this.numberCounter = 1;
             this.cv.width = w; this.cv.height = h;
             this._fitDisplay(); this.render(); this.onChange();
         };
         img.src = c.toDataURL('image/png');
     }
-    // Alle Objekte ins Basisbild einbrennen (für Crop)
-    _flatten() {
-        const c = document.createElement('canvas');
-        c.width = this.cv.width; c.height = this.cv.height;
-        this._renderTo(c.getContext('2d'), false);
-        const img = new Image(); img.src = c.toDataURL('image/png');
-        // synchron nutzbar, da dataURL sofort dekodierbar ist
-        this.base = img;
-    }
+    // Zuschnitt ist nicht rueckgaengig machbar: Verlauf leeren, damit Undo keine
+    // Objekte mit falschen Koordinaten auf das neue Bild legt.
+    _snapshotImage() { this.undoStack = []; this.redoStack = []; }
 
     // ---------- Hit-Test ----------
     _hitTest(p) {
@@ -461,13 +465,19 @@ if (document.getElementById('cv') && document.getElementById('toolbar')) {
     document.getElementById('undo').onclick = () => ed.undo();
     document.getElementById('redo').onclick = () => ed.redo();
     document.getElementById('del').onclick = () => ed.deleteSelected();
+    const statusEl = document.getElementById('status');
     document.getElementById('copy').onclick = async () => {
-        await window.api.copyImage(ed.toDataURL());
-        document.getElementById('status').textContent = '✅ In Zwischenablage kopiert';
+        try {
+            const r = await window.api.copyImage(ed.toDataURL());
+            statusEl.textContent = r && r.error ? '❌ Kopieren fehlgeschlagen: ' + r.error : '✅ In Zwischenablage kopiert';
+        } catch (error) { statusEl.textContent = '❌ Kopieren fehlgeschlagen: ' + error.message; }
     };
     document.getElementById('save').onclick = async () => {
-        const r = await window.api.saveImage(ed.toDataURL(), `screenshot-${Date.now()}.png`);
-        if (r.ok) document.getElementById('status').textContent = '✅ Gespeichert: ' + r.path;
+        try {
+            const r = await window.api.saveImage(ed.toDataURL(), `screenshot-${Date.now()}`);
+            if (r && r.error) statusEl.textContent = '❌ Speichern fehlgeschlagen: ' + r.error;
+            else if (r && r.ok) statusEl.textContent = '✅ Gespeichert: ' + (r.path || r.filePath);
+        } catch (error) { statusEl.textContent = '❌ Speichern fehlgeschlagen: ' + error.message; }
     };
 
     // Tastatur

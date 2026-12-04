@@ -11,6 +11,7 @@
         body { height: 100%; min-height: 100%; overflow-x: hidden; overflow-y: auto; }
         .home { height: auto; min-height: 100%; justify-content: flex-start; padding: 30px 20px 24px; }
         .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .cards .card:last-child:nth-child(odd) { grid-column: 1 / -1; }
         .history-panel { position: static; inset: auto; width: 100%; max-width: 880px; margin: 24px auto 0; }
         .update-panel { position: static; inset: auto; width: 100%; max-width: 880px; margin: 20px auto 0; }
         @media (max-width: 560px) {
@@ -31,6 +32,12 @@
             <h3>Bereich aufnehmen</h3>
             <kbd id="k-region">Strg+Umschalt+S</kbd>
             <p>Bereich mit der Maus aufziehen</p>
+        </div>
+        <div class="card" id="c-window" role="button" tabindex="0" aria-label="Fenster aufnehmen">
+            <div class="ico" aria-hidden="true">🪟</div>
+            <h3>Fenster aufnehmen</h3>
+            <kbd id="k-window">Strg+Alt+W</kbd>
+            <p>Fenster anklicken, fertig</p>
         </div>
         <div class="card" id="c-full" role="button" tabindex="0" aria-label="Vollbild aufnehmen">
             <div class="ico" aria-hidden="true">🖥️</div>
@@ -71,13 +78,13 @@
 
     <section id="release-notes-panel" class="release-notes-panel" role="dialog" aria-labelledby="release-notes-title" hidden>
         <button id="close-release-notes" type="button" aria-label="Schließen">×</button>
-        <h2 id="release-notes-title">Neu in Version 1.0.6</h2>
+        <h2 id="release-notes-title">Neu in Version 1.0.7</h2>
         <ul id="release-notes-list"></ul>
     </section>
 
     <section class="update-panel" aria-label="Software-Update">
         <div class="update-head">
-            <strong>SnapGuide <span id="app-version">v1.0.6</span></strong>
+            <strong>SnapGuide <span id="app-version">v1.0.7</span></strong>
             <button id="check-updates" type="button">Nach Updates suchen</button>
         </div>
         <div id="update-status" role="status" aria-live="polite">Updates werden nur in der installierten Version geprüft.</div>
@@ -90,6 +97,5 @@
 </div>
 <script src="theme.js"></script>
 <script src="home.js"></script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"8607d2a720d14b038279025b2b5a82e5","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>

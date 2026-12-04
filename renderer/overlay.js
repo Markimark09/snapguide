@@ -13,11 +13,27 @@ let rect = null, gesture = null, windowMode = false, winRects = [], active = tru
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const width = () => window.innerWidth, height = () => window.innerHeight;
 
-window.api.onOverlayInit(({ dataUrl, scale: displayScale = 1 }) => {
+const HELP_REGION = 'Ziehe einen Bereich · W Fenster-Modus · ESC Abbrechen · Enter Übernehmen · Doppelklick = Monitor';
+async function setWindowMode(enabled) {
+    windowMode = enabled; windowOutline.style.display = 'none';
+    if (windowMode) {
+        try {
+            winRects = (await window.api.getWindowRects()).map(fitWindowRect);
+            help.textContent = winRects.length
+                ? 'Fenster-Modus: Fenster anklicken · W zurück · ESC Abbrechen'
+                : 'Fenster-Modus nicht verfügbar (Linux/keine Fenster erkannt) – nur Bereichsauswahl · W zurück';
+        } catch (_) { winRects = []; help.textContent = 'Fenster-Modus nicht verfügbar – nur Bereichsauswahl'; }
+    } else help.textContent = HELP_REGION;
+    help.style.display = 'block';
+}
+window.api.onOverlayInit(({ dataUrl, scale: displayScale = 1, mode }) => {
     scale = displayScale || 1;
     bg.src = dataUrl;
     const img = new Image();
-    img.onload = () => { full = img; scaleX = img.naturalWidth / width(); scaleY = img.naturalHeight / height(); };
+    img.onload = () => {
+        full = img; scaleX = img.naturalWidth / width(); scaleY = img.naturalHeight / height();
+        if (mode === 'window') void setWindowMode(true);
+    };
     img.src = dataUrl;
 });
 function normalized(a, b) {
@@ -88,10 +104,7 @@ window.addEventListener('keydown',async(e)=>{
     if(e.key==='Escape'){e.preventDefault();cancel();}
     else if(e.key==='Enter'){e.preventDefault(); if(rect)accepted();else if(full)accepted({x:0,y:0,w:width(),h:height()});}
     else if(e.key.toLowerCase()==='w'&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
-        windowMode=!windowMode; windowOutline.style.display='none';
-        if(windowMode){try{winRects=(await window.api.getWindowRects()).map(fitWindowRect); if(!winRects.length)help.textContent='Fenster-Modus nicht verfügbar (Linux/keine Fenster erkannt) – nur Bereichsauswahl · W zurück';else help.textContent='Fenster-Modus: Fenster anklicken · W zurück · ESC Abbrechen';}catch(_){winRects=[];help.textContent='Fenster-Modus nicht verfügbar – nur Bereichsauswahl';}}
-        else help.textContent='Ziehe einen Bereich · W Fenster-Modus · ESC Abbrechen · Enter Übernehmen · Doppelklick = Monitor';
-        help.style.display='block';
+        await setWindowMode(!windowMode);
     }
 });
 window.addEventListener('dblclick',()=>{if(full)accepted({x:0,y:0,w:width(),h:height()});});

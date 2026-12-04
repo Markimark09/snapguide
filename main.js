@@ -17,6 +17,7 @@ const {
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const { execFileSync } = require('child_process');
 const { createUpdater } = require('./updater');
 const { DEFAULT_SHORTCUTS, validateShortcuts } = require('./shortcut-utils');
@@ -228,7 +229,11 @@ async function captureDisplay(display) {
     thumbnailSize: size,
     fetchWindowIcons: false
   });
-  const source = sources.find((item) => String(item.display_id) === String(display.id)) || sources[0];
+  // Manche Systeme liefern keine display_id: dann ueber die Reihenfolge der Monitore zuordnen,
+  // damit nicht jeder Monitor das Bild von sources[0] bekommt.
+  const displayIndex = screen.getAllDisplays().findIndex((item) => item.id === display.id);
+  const source = sources.find((item) => item.display_id && String(item.display_id) === String(display.id))
+    || sources[displayIndex] || sources[0];
   if (!source || !source.thumbnail || source.thumbnail.isEmpty()) {
     throw new Error('No screenshot source was available for the selected display.');
   }
@@ -269,7 +274,7 @@ function notify(title, body) {
   }
 }
 
-async function startRegionCapture() {
+async function startRegionCapture(mode = 'region') {
   if (overlaySessionActive || overlayWins.size) return;
   overlaySessionActive = true;
   let hidden = [];
@@ -293,7 +298,7 @@ async function startRegionCapture() {
       win.once('ready-to-show', () => {
         if (!win.isDestroyed()) {
           win.show(); win.focus();
-          win.webContents.send('overlay:init', { dataUrl, scale: display.scaleFactor || 1, bounds });
+          win.webContents.send('overlay:init', { dataUrl, scale: display.scaleFactor || 1, bounds, mode });
         }
       });
       win.on('closed', () => {
@@ -329,10 +334,20 @@ async function captureFullscreen() {
 
 async function handleCapture(dataUrl, options = {}) {
   const settings = loadSettings();
+  if (settings.quickCopy) {
+    try {
+      const copied = nativeImage.createFromDataURL(dataUrl);
+      if (copied.isEmpty()) throw new Error('Bilddaten konnten nicht gelesen werden.');
+      clipboard.writeImage(copied);
+    } catch (error) {
+      console.warn('SnapGuide: quick copy failed:', error.message);
+      notify('SnapGuide', `Kopieren in die Zwischenablage fehlgeschlagen: ${error.message}`);
+    }
+  }
   if (settings.quickSave) {
     try {
-      const settings = loadSettings();
       const image = nativeImage.createFromDataURL(dataUrl);
+      if (image.isEmpty()) throw new Error('Bilddaten konnten nicht gelesen werden.');
       const format = settings.imageFormat === 'jpg' ? 'jpg' : 'png';
       const buffer = format === 'jpg' ? image.toJPEG(90) : image.toPNG();
       const folder = settings.saveFolder || path.join(app.getPath('pictures'), 'SnapGuide');
@@ -349,7 +364,9 @@ async function handleCapture(dataUrl, options = {}) {
 }
 
 function startTimedCapture(seconds) {
-  setTimeout(() => { startRegionCapture(); }, Math.max(0, Number(seconds) || 0) * 1000);
+  const delay = Math.max(0, Number(seconds) || 0);
+  if (delay > 0) notify('SnapGuide', `Aufnahme startet in ${delay} Sekunden – Menü oder Tooltip jetzt öffnen.`);
+  setTimeout(() => { startRegionCapture(); }, delay * 1000);
 }
 
 function getWindowRectsForOverlay(win) {
@@ -362,8 +379,10 @@ public class WinEnum {
  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lp);
  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+ [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hWnd, int attr, out RECT rect, int size);
- public static string Run() { var rows = new System.Collections.Generic.List<string>(); EnumWindows((h, l) => { if(!IsWindowVisible(h)) return true; RECT r; if(DwmGetWindowAttribute(h, 9, out r, Marshal.SizeOf(typeof(RECT))) != 0) return true; if(r.Right<=r.Left || r.Bottom<=r.Top) return true; uint pid; GetWindowThreadProcessId(h,out pid); rows.Add(String.Format("{{\"x\":{0},\"y\":{1},\"width\":{2},\"height\":{3},\"pid\":{4}}}",r.Left,r.Top,r.Right-r.Left,r.Bottom-r.Top,pid)); return true; }, IntPtr.Zero); return "["+String.Join(",",rows)+"]"; }
+ [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hWnd, int attr, out int value, int size);
+ public static string Run() { var rows = new System.Collections.Generic.List<string>(); EnumWindows((h, l) => { if(!IsWindowVisible(h) || IsIconic(h)) return true; int cloaked; if(DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0) return true; RECT r; if(DwmGetWindowAttribute(h, 9, out r, Marshal.SizeOf(typeof(RECT))) != 0) return true; if(r.Right<=r.Left || r.Bottom<=r.Top) return true; uint pid; GetWindowThreadProcessId(h,out pid); rows.Add(String.Format("{{\"x\":{0},\"y\":{1},\"width\":{2},\"height\":{3},\"pid\":{4}}}",r.Left,r.Top,r.Right-r.Left,r.Bottom-r.Top,pid)); return true; }, IntPtr.Zero); return "["+String.Join(",",rows)+"]"; }
 }
 '@; [WinEnum]::Run()`;
   try {
@@ -553,9 +572,20 @@ function registerIpcHandlers() {
 
   ipcMain.handle('file:saveImage', async (_event, { dataUrl, defaultName } = {}) => {
     try {
-      const { buffer, format } = imageBuffer(dataUrl);
+      const decoded = imageBuffer(dataUrl);
+      const settings = loadSettings();
+      const format = settings.imageFormat === 'jpg' ? 'jpg' : 'png';
+      let buffer = decoded.buffer;
+      if (format !== decoded.format) {
+        const image = nativeImage.createFromBuffer(decoded.buffer);
+        if (image.isEmpty()) throw new Error('Bilddaten konnten nicht gelesen werden.');
+        buffer = format === 'jpg' ? image.toJPEG(90) : image.toPNG();
+      }
+      const baseName = path.basename(String(defaultName || `snapguide-${Date.now()}`)).replace(/\.(png|jpe?g)$/i, '') || 'snapguide';
+      const folder = settings.saveFolder || path.join(app.getPath('pictures'), 'SnapGuide');
+      try { fs.mkdirSync(folder, { recursive: true }); } catch (_) {}
       const result = await dialog.showSaveDialog({
-        defaultPath: defaultName || `snapguide.${format}`,
+        defaultPath: path.join(folder, `${baseName}.${format}`),
         filters: [{ name: format.toUpperCase(), extensions: [format] }]
       });
       if (result.canceled || !result.filePath) return { canceled: true };
@@ -611,24 +641,32 @@ function registerIpcHandlers() {
       const previous = settings.lastSeenVersion || (legacySettingsPresent && APP_VERSION === '1.0.4' ? '1.0.3' : null);
       settings.lastSeenVersion = APP_VERSION;
       if (!saveSettings(settings) || !previous || previous === APP_VERSION) return null;
-      return { version: APP_VERSION, previousVersion: previous, notes: ['Screenshot-Verlauf: letzte 30 gespeicherte Aufnahmen mit Suche, Vorschau und Direktöffnung.', 'Darstellung: Hell-, Dunkel- und Systemmodus in den Einstellungen.', 'Anleitung: Schritte per Drag & Drop umsortieren; Duplizieren bleibt verfügbar.'] };
+      return { version: APP_VERSION, previousVersion: previous, notes: ['Aufzeichnung: Stopp-Popup (Fertig/Abbrechen) und Schrittzähler reagieren wieder.', 'Neu: Fenster aufnehmen als eigene Aktion (Karte, Tray, Tastenkürzel).', 'Neu: Schnellkopieren in die Zwischenablage; Bildformat gilt auch beim Speichern im Editor.', 'Behoben: PDF-Export großer Anleitungen, Zuschnitt im Editor, Sonderzeichen in Schritt-Titeln, Multi-Monitor-Zuordnung.'] };
     } catch (error) { console.warn('SnapGuide: release notes could not be recorded:', error.message); return null; }
   });
   ipcMain.handle('file:exportPdf', async (_event, { html, defaultName } = {}) => {
     let pdfWin;
+    let tempFile = null;
     try {
       const result = await dialog.showSaveDialog({
         defaultPath: defaultName || 'snapguide.pdf',
         filters: [{ name: 'PDF', extensions: ['pdf'] }]
       });
       if (result.canceled || !result.filePath) return { canceled: true };
+      // Ueber eine Temp-Datei laden: data:-URLs sind auf ca. 2 MB begrenzt, Anleitungen mit
+      // mehreren Screenshots sind deutlich groesser.
+      tempFile = path.join(os.tmpdir(), `snapguide-export-${process.pid}-${Date.now()}.html`);
+      fs.writeFileSync(tempFile, String(html || ''), 'utf8');
       pdfWin = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
-      await pdfWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(String(html || ''))}`);
+      await pdfWin.loadFile(tempFile);
       const data = await pdfWin.webContents.printToPDF({ pageSize: 'A4', printBackground: true });
       fs.writeFileSync(result.filePath, data);
       return { canceled: false, filePath: result.filePath };
     } catch (error) { return { error: error.message }; }
-    finally { if (pdfWin && !pdfWin.isDestroyed()) pdfWin.destroy(); }
+    finally {
+      if (pdfWin && !pdfWin.isDestroyed()) pdfWin.destroy();
+      if (tempFile) { try { fs.unlinkSync(tempFile); } catch (_) {} }
+    }
   });
 
   ipcMain.handle('clipboard:copyImage', async (_event, dataUrl) => {
@@ -682,9 +720,9 @@ function registerIpcHandlers() {
       if (![3, 5, 10].includes(Number(incoming.timerDuration))) return { ok: false, error: 'Timer-Dauer muss 3, 5 oder 10 Sekunden betragen.' };
       if (!['png', 'jpg'].includes(incoming.imageFormat)) return { ok: false, error: 'Bildformat muss PNG oder JPG sein.' };
       const theme = ['system', 'light', 'dark'].includes(incoming.theme) ? incoming.theme : 'system';
-      const settings = { ...loadSettings(), shortcuts: checked.shortcuts, timerDuration: Number(incoming.timerDuration), imageFormat: incoming.imageFormat, saveFolder: typeof incoming.saveFolder === 'string' ? incoming.saveFolder : '', quickSave: Boolean(incoming.quickSave), autoCheckUpdates: Boolean(incoming.autoCheckUpdates), theme };
       const autostart = setAutostart(Boolean(incoming.autostart));
-      settings.autostart = Boolean(incoming.autostart);
+      const settings = { ...loadSettings(), shortcuts: checked.shortcuts, timerDuration: Number(incoming.timerDuration), imageFormat: incoming.imageFormat, saveFolder: typeof incoming.saveFolder === 'string' ? incoming.saveFolder : '', quickSave: Boolean(incoming.quickSave), quickCopy: Boolean(incoming.quickCopy), autoCheckUpdates: Boolean(incoming.autoCheckUpdates), theme };
+      settings.autostart = app.isPackaged ? autostart : Boolean(incoming.autostart);
       const previousShortcuts = { ...shortcuts };
       Object.assign(shortcuts, checked.shortcuts);
       const registrationErrors = registerShortcuts();
@@ -705,6 +743,7 @@ function registerIpcHandlers() {
   ipcMain.handle('app:openReleases', async () => { try { await shell.openExternal('https://github.com/Markimark09/SnapGuide/releases'); return { ok: true }; } catch (error) { return { ok: false, message: error.message }; } });
   ipcMain.on('app:action', (_event, action) => {
     if (action === 'region') startRegionCapture();
+    else if (action === 'window') startRegionCapture('window');
     else if (action === 'full') captureFullscreen();
     else if (action === 'record') toggleRecording();
     else if (action === 'timer') startTimedCapture(loadSettings().timerDuration || 3);
@@ -722,6 +761,7 @@ function registerShortcuts() {
     try {
       const registered = globalShortcut.register(accelerator, () => {
         if (action === 'region') startRegionCapture();
+        else if (action === 'window') startRegionCapture('window');
         else if (action === 'full') captureFullscreen();
         else if (action === 'record') toggleRecording();
         else if (action === 'timer') startTimedCapture(loadSettings().timerDuration || 3);
@@ -741,6 +781,7 @@ function registerShortcuts() {
 function buildTrayMenu() {
   return Menu.buildFromTemplate([
     { label: 'Bereich aufnehmen', click: () => startRegionCapture() },
+    { label: 'Fenster aufnehmen', click: () => startRegionCapture('window') },
     { label: 'Vollbild aufnehmen', click: () => captureFullscreen() },
     { label: 'Timer-Screenshot', submenu: [
       { label: 'In 3 Sekunden', click: () => startTimedCapture(3) },
@@ -749,6 +790,7 @@ function buildTrayMenu() {
     { type: 'separator' },
     { label: recorder.active ? 'Aufzeichnung stoppen' : 'Aufzeichnung starten', click: () => toggleRecording() },
     { type: 'separator' },
+    { label: 'Schnellkopieren (Zwischenablage)', type: 'checkbox', checked: Boolean(loadSettings().quickCopy), click: (item) => { const settings = loadSettings(); settings.quickCopy = item.checked; saveSettings(settings); updateTray(); } },
     { label: 'Schnellspeichern', type: 'checkbox', checked: Boolean(loadSettings().quickSave), click: (item) => { const settings = loadSettings(); settings.quickSave = item.checked; saveSettings(settings); updateTray(); } },
     { label: 'Automatisch nach Updates suchen', type: 'checkbox', checked: loadSettings().autoCheckUpdates !== false, click: (item) => { const settings = loadSettings(); settings.autoCheckUpdates = item.checked; saveSettings(settings); updateTray(); } },
     {

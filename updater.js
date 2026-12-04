@@ -23,11 +23,14 @@ function createUpdater({ getSettings, saveSettings, updateTray }) {
   autoUpdater.on('checking-for-update', () => report('checking'));
   autoUpdater.on('update-available', async (info) => {
     report('available', { version: info.version, releaseNotes: info.releaseNotes || null });
-    if (checkingManual) send('manual-result', { ok: true, message: `Version ${info.version} ist verfügbar.` });
+    const wasManual = checkingManual;
+    if (wasManual) send('manual-result', { ok: true, message: `Version ${info.version} ist verfügbar.` });
     checkingManual = false;
     if (!app.isPackaged) return;
     const settings = getSettings();
-    if (settings.skippedVersion === info.version || promptVersions.has(info.version)) return;
+    // Automatische Pruefungen respektieren "Überspringen" und fragen nur einmal je Version;
+    // wer selbst auf "Nach Updates suchen" klickt, bekommt die Rückfrage immer.
+    if (!wasManual && (settings.skippedVersion === info.version || promptVersions.has(info.version))) return;
     promptVersions.add(info.version);
     try {
       const result = await dialog.showMessageBox({
@@ -107,9 +110,12 @@ function createUpdater({ getSettings, saveSettings, updateTray }) {
   }
   function start() {
     if (!app.isPackaged) { report('dev', { message: 'Updates sind im Entwicklungsmodus deaktiviert.' }); return; }
-    setTimeout(() => { void safe(checkNow(false), 'startup check'); }, 10000);
+    setTimeout(() => {
+      try { if (getSettings().autoCheckUpdates === false) return; } catch (_) {}
+      void safe(checkNow(false), 'startup check');
+    }, 10000);
     setInterval(() => {
-      try { if (getSettings().autoCheckUpdates) void safe(checkNow(false), 'scheduled check'); }
+      try { if (getSettings().autoCheckUpdates !== false) void safe(checkNow(false), 'scheduled check'); }
       catch (error) { console.warn('SnapGuide update schedule:', error.message); }
     }, 6 * 60 * 60 * 1000);
   }

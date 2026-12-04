@@ -3,7 +3,8 @@ const DEFAULT_SHORTCUTS = Object.freeze({
   region: 'CommandOrControl+Shift+S',
   full: 'CommandOrControl+Shift+F',
   record: 'CommandOrControl+Shift+R',
-  timer: 'CommandOrControl+Shift+T'
+  timer: 'CommandOrControl+Shift+T',
+  window: 'CommandOrControl+Alt+W'
 });
 function validateShortcuts(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return { valid: false, error: 'Tastenkürzel fehlen.' };

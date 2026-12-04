@@ -1,7 +1,9 @@
 'use strict';
 
 // Keep the renderer usable even if one optional element or IPC initialization fails.
-const api = window.api || {};
+// Nicht 'api' nennen: contextBridge legt window.api als nicht konfigurierbare globale Eigenschaft an,
+// ein gleichnamiges const wuerde das ganze Skript mit einem SyntaxError abbrechen.
+const bridge = window.api || {};
 const byId = (id) => document.getElementById(id);
 const statusEl = byId('update-status');
 const progressEl = byId('update-progress');
@@ -32,7 +34,7 @@ function on(id, event, fn) {
 }
 function bindApiEvent(method, callback) {
   try {
-    if (typeof api[method] === 'function') api[method](callback);
+    if (typeof bridge[method] === 'function') bridge[method](callback);
     else console.warn(`SnapGuide: window.api.${method} ist nicht verfügbar.`);
   } catch (error) { reportError(`IPC-Listener ${method} konnte nicht initialisiert werden`, error); }
 }
@@ -40,14 +42,20 @@ function bindApiEvent(method, callback) {
 function bindCaptureCard(id, action) {
   const invoke = () => {
     try {
-      if (typeof api.action !== 'function') throw new Error('Aufnahmefunktion ist nicht verfügbar.');
-      api.action(action);
+      if (typeof bridge.action !== 'function') throw new Error('Aufnahmefunktion ist nicht verfügbar.');
+      bridge.action(action);
     } catch (error) { reportError('Aufnahme konnte nicht gestartet werden', error); }
   };
   on(id, 'click', invoke);
   on(id, 'keydown', (event) => {
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); invoke(); }
   });
+}
+
+// Anzeige in deutscher Tastenbeschriftung (gespeichert wird weiter das Electron-Format).
+function formatShortcut(accelerator) {
+  const names = { commandorcontrol: 'Strg', control: 'Strg', ctrl: 'Strg', shift: 'Umschalt', alt: 'Alt', option: 'Alt', command: 'Cmd', super: 'Win', meta: 'Win', plus: '+', minus: '-' };
+  return String(accelerator).split('+').map((part) => names[part.toLowerCase()] || part).join('+');
 }
 
 function renderHistory() {
@@ -73,7 +81,7 @@ function renderHistory() {
       button.append(image, name);
       button.addEventListener('click', async () => {
         try {
-          const result = await api.openHistoryImage(item.filePath);
+          const result = await bridge.openHistoryImage(item.filePath);
           if (!result || !result.ok) showStatus(result && result.error || 'Aufnahme konnte nicht geöffnet werden.');
         } catch (error) { reportError('Aufnahme konnte nicht geöffnet werden', error); }
       });
@@ -85,8 +93,8 @@ function renderHistory() {
 async function refreshHistory() {
   const list = byId('history-list');
   try {
-    if (typeof api.listScreenshotHistory !== 'function') throw new Error('Verlaufsfunktion ist nicht verfügbar.');
-    const result = await api.listScreenshotHistory();
+    if (typeof bridge.listScreenshotHistory !== 'function') throw new Error('Verlaufsfunktion ist nicht verfügbar.');
+    const result = await bridge.listScreenshotHistory();
     historyItems = Array.isArray(result) ? result : [];
     renderHistory();
   } catch (error) {
@@ -97,6 +105,7 @@ async function refreshHistory() {
 // Primary controls are wired immediately; asynchronous startup cannot prevent their handlers.
 try {
   bindCaptureCard('c-region', 'region');
+  bindCaptureCard('c-window', 'window');
   bindCaptureCard('c-full', 'full');
   bindCaptureCard('c-timer', 'timer');
   bindCaptureCard('c-record', 'record');
@@ -106,13 +115,13 @@ try {
   on('history-search', 'input', renderHistory);
   on('open-folder', 'click', async () => {
     try {
-      const result = await api.openScreenshotFolder();
+      const result = await bridge.openScreenshotFolder();
       if (result && !result.ok) showStatus(result.error || 'Screenshot-Ordner konnte nicht geöffnet werden.');
     } catch (error) { reportError('Screenshot-Ordner konnte nicht geöffnet werden', error); }
   });
   on('clear-history', 'click', async () => {
     try {
-      const result = await api.clearScreenshotHistory();
+      const result = await bridge.clearScreenshotHistory();
       if (result && result.ok) { historyItems = []; renderHistory(); }
       else showStatus(result && result.error || 'Verlauf konnte nicht geleert werden.');
     } catch (error) { reportError('Verlauf konnte nicht geleert werden', error); }
@@ -123,17 +132,17 @@ try {
   on('release-notes', 'click', async (event) => {
     event.preventDefault();
     try {
-      const result = await api.openReleases();
+      const result = await bridge.openReleases();
       if (result && !result.ok) showStatus(result.message || 'Release-Seite konnte nicht geöffnet werden.');
     } catch (error) { reportError('Release-Seite konnte nicht geöffnet werden', error); }
   });
   on('check-updates', 'click', async () => {
     showStatus('Suche nach Updates…');
-    try { const result = await api.checkForUpdates(); if (result && result.message) showStatus(result.message); }
+    try { const result = await bridge.checkForUpdates(); if (result && result.message) showStatus(result.message); }
     catch (error) { reportError('Update-Prüfung fehlgeschlagen', error); }
   });
   on('install-update', 'click', async () => {
-    try { const result = await api.installUpdate(); if (result && result.message) showStatus(result.message); }
+    try { const result = await bridge.installUpdate(); if (result && result.message) showStatus(result.message); }
     catch (error) { reportError('Update-Installation fehlgeschlagen', error); }
   });
   on('close-release-notes', 'click', () => {
@@ -162,23 +171,10 @@ bindApiEvent('onUpdateStatus', (data) => {
   } catch (error) { reportError('Update-Status konnte nicht angezeigt werden', error); }
 });
 
-async function start() {
+async function showReleaseNotes() {
   try {
-    if (typeof api.getVersion === 'function') {
-      const version = await api.getVersion();
-      const versionEl = byId('app-version');
-      if (versionEl) versionEl.textContent = `v${version}`;
-    }
-  } catch (error) { reportError('Versionsinformation konnte nicht geladen werden', error); }
-
-  let settings = null;
-  try { if (typeof api.getSettings === 'function') settings = await api.getSettings(); }
-  catch (error) { reportError('Einstellungen konnten nicht geladen werden', error); }
-
-  await refreshHistory();
-  try {
-    if (typeof api.consumeReleaseNotes !== 'function') return;
-    const notes = await api.consumeReleaseNotes();
+    if (typeof bridge.consumeReleaseNotes !== 'function') return;
+    const notes = await bridge.consumeReleaseNotes();
     if (!notes) return;
     const panel = byId('release-notes-panel');
     const title = byId('release-notes-title');
@@ -191,13 +187,31 @@ async function start() {
     if (panel) panel.hidden = false;
   } catch (error) { reportError('Versionshinweise konnten nicht geladen werden', error); }
 
+}
+
+async function start() {
+  try {
+    if (typeof bridge.getVersion === 'function') {
+      const version = await bridge.getVersion();
+      const versionEl = byId('app-version');
+      if (versionEl) versionEl.textContent = `v${version}`;
+    }
+  } catch (error) { reportError('Versionsinformation konnte nicht geladen werden', error); }
+
+  let settings = null;
+  try { if (typeof bridge.getSettings === 'function') settings = await bridge.getSettings(); }
+  catch (error) { reportError('Einstellungen konnten nicht geladen werden', error); }
+
+  await refreshHistory();
+  await showReleaseNotes();
+
   try {
     if (settings && settings.packaged === false) showStatus('Updates sind im Entwicklungsmodus deaktiviert.');
     if (settings && settings.shortcuts) {
-      const labels = { region: 'k-region', full: 'k-full', timer: 'k-timer', record: 'k-record' };
+      const labels = { region: 'k-region', window: 'k-window', full: 'k-full', timer: 'k-timer', record: 'k-record' };
       for (const [action, id] of Object.entries(labels)) {
         const element = byId(id);
-        if (element && settings.shortcuts[action]) element.textContent = settings.shortcuts[action];
+        if (element && settings.shortcuts[action]) element.textContent = formatShortcut(settings.shortcuts[action]);
       }
     }
     if (!settings || !settings.version) showStatus('SnapGuide ist bereit.');

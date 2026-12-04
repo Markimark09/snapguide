@@ -1,9 +1,9 @@
 'use strict';
-const DEFAULTS = Object.freeze({ region: 'CommandOrControl+Shift+S', full: 'CommandOrControl+Shift+F', record: 'CommandOrControl+Shift+R', timer: 'CommandOrControl+Shift+T' });
+const DEFAULTS = Object.freeze({ region: 'CommandOrControl+Shift+S', full: 'CommandOrControl+Shift+F', record: 'CommandOrControl+Shift+R', timer: 'CommandOrControl+Shift+T', window: 'CommandOrControl+Alt+W' });
 const form = document.getElementById('settings-form');
 const message = document.getElementById('settings-message');
 const updateMessage = document.getElementById('update-message');
-const inputIds = { region: 'shortcut-region', full: 'shortcut-full', record: 'shortcut-record', timer: 'shortcut-timer' };
+const inputIds = { region: 'shortcut-region', full: 'shortcut-full', record: 'shortcut-record', timer: 'shortcut-timer', window: 'shortcut-window' };
 function showMessage(value, error = false) { message.textContent = value || ''; message.classList.toggle('error', error); }
 function collectShortcuts() { return Object.fromEntries(Object.entries(inputIds).map(([key, id]) => [key, document.getElementById(id).value.trim()])); }
 function localValidate(shortcuts) {
@@ -25,6 +25,7 @@ async function initialize() {
     document.getElementById('image-format').value = settings.imageFormat || 'png';
     document.getElementById('timer-duration').value = String(settings.timerDuration || 3);
     document.getElementById('quick-save').checked = Boolean(settings.quickSave);
+    document.getElementById('quick-copy').checked = Boolean(settings.quickCopy);
     document.getElementById('autostart').checked = Boolean(settings.autostart);
     document.getElementById('auto-updates').checked = settings.autoCheckUpdates !== false;
     document.getElementById('theme').value = ['system','light','dark'].includes(settings.theme) ? settings.theme : 'system';
@@ -46,7 +47,7 @@ form.addEventListener('submit', async (event) => {
     const shortcuts = collectShortcuts();
     const invalid = localValidate(shortcuts);
     if (invalid) { showMessage(invalid, true); return; }
-    const result = await window.api.saveSettings({ shortcuts, saveFolder: document.getElementById('save-folder').value, imageFormat: document.getElementById('image-format').value, timerDuration: Number(document.getElementById('timer-duration').value), quickSave: document.getElementById('quick-save').checked, autostart: document.getElementById('autostart').checked, autoCheckUpdates: document.getElementById('auto-updates').checked, theme: document.getElementById('theme').value });
+    const result = await window.api.saveSettings({ shortcuts, saveFolder: document.getElementById('save-folder').value, imageFormat: document.getElementById('image-format').value, timerDuration: Number(document.getElementById('timer-duration').value), quickSave: document.getElementById('quick-save').checked, quickCopy: document.getElementById('quick-copy').checked, autostart: document.getElementById('autostart').checked, autoCheckUpdates: document.getElementById('auto-updates').checked, theme: document.getElementById('theme').value });
     if (!result || !result.ok) showMessage(result && (result.warning || result.error) || 'Einstellungen konnten nicht gespeichert werden.', true);
     else showMessage('Einstellungen gespeichert.');
   } catch (error) { showMessage(`Speichern fehlgeschlagen: ${error.message}`, true); }
